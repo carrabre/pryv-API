@@ -1,30 +1,33 @@
+import {serviceBaseUrl} from './service-url'
 import type {Account} from 'thirdweb/wallets'
 
 export type ApiError = {
   error: {message: string; type?: string; code?: string; details?: unknown}
 }
 
-export type WalletAction = 'create' | 'list' | 'revoke' | 'checkout' | 'balance' | 'ledger'
+export type WalletAction =
+  | 'create'
+  | 'list'
+  | 'revoke'
+  | 'checkout'
+  | 'balance'
+  | 'ledger'
+  | 'stripe_create_portal_session'
+  | 'subscription_status'
+  | 'subscription_details'
 
-const apiBaseUrl = (process.env.NEXT_PUBLIC_API_BASE_URL ?? '').trim().replace(/\/+$/, '')
+const apiBaseUrl = serviceBaseUrl(process.env.NEXT_PUBLIC_API_BASE_URL) ?? ''
 
 export function getApiBaseUrl() {
   return apiBaseUrl
 }
 
 export async function fetchJson<T>(baseUrl: string, path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(
-    `${baseUrl}${path}`,
-    init?.body == null
-      ? init
-      : {
-          ...init,
-          headers: {
-            'Content-Type': 'application/json',
-            ...(init.headers || {}),
-          },
-        },
-  )
+  const headers = new Headers(init?.headers)
+  if (init?.body != null && !headers.has('content-type')) {
+    headers.set('content-type', 'application/json')
+  }
+  const res = await fetch(`${baseUrl}${path}`, {...init, headers, redirect: 'error'})
 
   const text = await res.text()
   let body: unknown = null

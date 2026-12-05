@@ -2,7 +2,7 @@
 
 ## Public pages do not start
 
-Confirm Node.js 22 is active, enable Corepack, and reinstall from the lockfile:
+Confirm Node.js 24 LTS (24.5 or newer) is active, enable Corepack, and reinstall from the lockfile:
 
 ```bash
 corepack enable

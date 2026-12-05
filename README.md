@@ -12,7 +12,7 @@ a compatible backend configured by the deployer.
 ## Features
 
 - Developer dashboard for API keys, credits, billing, usage, models, and settings
-- Bearer API and MPP playgrounds routed through same-origin server proxies
+- Direct browser bearer API calls and a same-origin MPP playground proxy
 - Thirdweb wallet authentication with optional World App sign-in
 - API, privacy, MPP, and remote MCP documentation
 - Responsive web UI plus an Expo launcher that opens the configured web deployment
@@ -20,10 +20,15 @@ a compatible backend configured by the deployer.
 
 ## Requirements
 
-- Node.js 22
+- Node.js 24 LTS (24.5 or newer)
 - pnpm 10 through Corepack
 - A compatible API backend for live API, billing, and key-management flows
 - A Thirdweb client ID for wallet sign-in
+
+Server proxies prefer TLS 1.3 with X25519MLKEM768. Use `PRYV_TLS_MODE=require` to
+require hybrid key exchange on upstream connections. The deployment guide includes the
+direct Node client, self-hosted dashboard TLS and staging verification steps.
+[Hybrid TLS rollout](docs/DEPLOYMENT.md#hybrid-tls-rollout)
 
 ## Quick start
 
@@ -60,7 +65,7 @@ smallest useful local setup is:
 | `NEXT_PUBLIC_API_BASE_URL` | Public API origin shown in docs and used by browser API calls |
 | `PRIVATE_API_BASE_URL` | Server-only target for API-key proxy routes |
 | `PRIVATE_MPP_API_BASE_URL` | Server-only target for the MPP playground proxy |
-| `PRIVATE_TEE_ENCLAVE_URL` | Server-only target for legacy subscription rewrites |
+| `PRIVATE_TEE_ENCLAVE_URL` | Server-only target for legacy subscription routes |
 | `NEXT_PUBLIC_PLATFORM_URL` | Canonical platform origin |
 | `NEXT_PUBLIC_MCP_URL` | Public URL of the separately deployed MCP server |
 

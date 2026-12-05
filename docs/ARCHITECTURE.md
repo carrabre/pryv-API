@@ -32,8 +32,9 @@ not use it should leave `POSTGRES_URL` unset and should not expose its routes.
 
 ## Data flow
 
-Dashboard clients call same-origin routes. Those server routes forward requests only to the
-explicit server-only upstreams. Proxy responses omit common infrastructure and cookie headers.
+Bearer playground and wallet management calls can go directly from the browser to the public API.
+The dashboard's key-management, MPP and subscription routes forward to configured server-only upstreams
+using the Node TLS policy. Proxy responses omit common infrastructure and cookie headers.
 The backend must independently authorize every request; a client-side wallet state is not an
 authorization decision.
 

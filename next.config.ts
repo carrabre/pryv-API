@@ -2,7 +2,6 @@ import type {NextConfig} from 'next'
 
 const isProd = process.env.NODE_ENV === 'production'
 const ENABLE_EXPERIMENTAL_PPR = process.env.NEXT_EXPERIMENTAL_PPR === 'true'
-const TEE_ENCLAVE_URL = process.env.PRIVATE_TEE_ENCLAVE_URL || process.env.PRIVATE_API_BASE_URL
 // World App loads Pryv inside a secure iframe, so we explicitly allow their origins
 const WORLD_APP_FRAME_ANCESTORS = ["'self'", 'https://app.worldcoin.org', 'https://world.app']
 const DOCUMENT_SECURITY_HEADERS = [
@@ -112,27 +111,7 @@ let nextConfig: NextConfig = {
     ]
   },
   async rewrites() {
-    const logoutRewrite = {source: '/logout', destination: '/logout.html'}
-    if (!TEE_ENCLAVE_URL) return [logoutRewrite]
-    return [
-      logoutRewrite,
-      {source: '/api/subscribe', destination: `${TEE_ENCLAVE_URL}/stripe/create-checkout-session`},
-      {
-        source: '/api/subscribe-simple',
-        destination: `${TEE_ENCLAVE_URL}/stripe/create-checkout-session`,
-      },
-      {source: '/api/subscribe/status', destination: `${TEE_ENCLAVE_URL}/subscription-status`},
-      {
-        source: '/api/subscribe/portal',
-        destination: `${TEE_ENCLAVE_URL}/stripe/create-portal-session`,
-      },
-      {
-        source: '/api/subscribe/cancel',
-        destination: `${TEE_ENCLAVE_URL}/stripe/cancel-subscription`,
-      },
-      {source: '/api/subscribe/prices', destination: `${TEE_ENCLAVE_URL}/stripe/prices`},
-      {source: '/api/subscribe/details', destination: `${TEE_ENCLAVE_URL}/subscription-details`},
-    ]
+    return [{source: '/logout', destination: '/logout.html'}]
   },
 }
 

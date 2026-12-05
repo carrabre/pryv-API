@@ -1,12 +1,13 @@
-import {normalizeProxyBaseUrl, proxyRequestToBackend} from '@/lib/platform/proxy'
+import {privateUpstream} from '@/lib/platform/private-upstream'
+import {proxyRequestToBackend} from '@/lib/platform/proxy'
 
-export const runtime = 'edge'
+export const runtime = 'nodejs'
 
-const targetBaseUrl = normalizeProxyBaseUrl(process.env.PRIVATE_API_BASE_URL)
+const target = privateUpstream('api')
 const MISSING_CONFIG_MESSAGE = 'Missing PRIVATE_API_BASE_URL (server-side proxy target).'
 
 async function proxyToBackend(req: Request, pathname: string) {
-  return proxyRequestToBackend(req, targetBaseUrl, pathname, {
+  return proxyRequestToBackend(req, target, pathname, {
     missingConfigMessage: MISSING_CONFIG_MESSAGE,
   })
 }

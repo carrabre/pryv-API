@@ -12,7 +12,7 @@
   },
   "homepage": "https://github.com/imbueworld/pryv-API#readme",
   "engines": {
-    "node": ">=20.18.0"
+    "node": ">=24.5.0"
   },
   "scripts": {
     "dev": "next dev --turbo --hostname localhost --port 1147",
@@ -34,8 +34,10 @@
     "db:check": "drizzle-kit check",
     "db:up": "drizzle-kit up",
     "test": "pnpm test:unit",
-    "test:unit": "tsx --test lib/ai/models.node.test.ts",
+    "test:unit": "node --import tsx --test lib/ai/models.node.test.ts lib/platform/*.node.test.ts",
     "test:e2e": "AUTH_SECRET=playwright-local-placeholder-secret-32bytes AUTH_ORIGIN=http://localhost:1147 NEXT_PUBLIC_PLATFORM_URL=http://localhost:1147 NEXT_PUBLIC_API_BASE_URL= NEXT_PUBLIC_TEE_ENCLAVE_URL= PRIVATE_API_BASE_URL= PRIVATE_MPP_API_BASE_URL= PRIVATE_TEE_ENCLAVE_URL= NEXT_PUBLIC_MCP_URL=https://mcp.example.com/mcp NEXT_PUBLIC_THIRDWEB_CLIENT_ID=example-client-id THIRDWEB_SECRET_KEY= NEXT_PUBLIC_ENABLE_ANALYTICS=0 PLAYWRIGHT=True PORT=1147 playwright test",
+    "test:tee": "node --require tsx/cjs --test tests/local-tee/integration.test.cjs",
+    "test:transport": "playwright test --config playwright.transport.config.ts",
     "check": "pnpm lint && pnpm typecheck && pnpm test:unit",
     "analyze": "ANALYZE=true pnpm build",
     "benchmark:routes": "node scripts/benchmark-routes.mjs",
@@ -99,6 +101,7 @@
     "tailwind-merge": "^2.6.0",
     "tailwindcss-animate": "^1.0.7",
     "thirdweb": "^5.120.1",
+    "undici": "6.27.0",
     "unified": "^11.0.5",
     "unist-util-visit": "^5.0.0",
     "usehooks-ts": "^3.1.1",

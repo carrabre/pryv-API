@@ -1,0 +1,18 @@
+(hybrid_preferred) {
+	tls {
+		protocols tls1.3
+		curves x25519mlkem768 x25519 secp256r1 secp384r1
+	}
+}
+
+(hybrid_only) {
+	tls {
+		protocols tls1.3
+		curves x25519mlkem768
+	}
+}
+
+{$DASHBOARD_HOST} {
+	import {$PRYV_EDGE_PROFILE:hybrid_preferred}
+	reverse_proxy 127.0.0.1:1147
+}

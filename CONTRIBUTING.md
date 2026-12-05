@@ -19,7 +19,7 @@ cp .env.example .env.local
 pnpm dev
 ```
 
-Node.js 22 is used in CI. The public docs can render without a backend, but authenticated and
+Node.js 24 LTS (24.5 or newer) is used in CI. The public docs can render without a backend, but authenticated and
 payment flows require the services described in [README.md](README.md).
 
 ## Making changes

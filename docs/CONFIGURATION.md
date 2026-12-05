@@ -27,10 +27,17 @@ only after confirming that every subdomain is controlled and trusted.
 | `NEXT_PUBLIC_API_BASE_URL` | Public | API origin displayed in docs and used by browser clients |
 | `PRIVATE_API_BASE_URL` | Server only | API-key management proxy target |
 | `PRIVATE_MPP_API_BASE_URL` | Server only | MPP playground proxy target |
-| `PRIVATE_TEE_ENCLAVE_URL` | Server only | Optional legacy subscription rewrite target |
+| `PRIVATE_TEE_ENCLAVE_URL` | Server only | Optional legacy subscription proxy target |
 | `NEXT_PUBLIC_MCP_URL` | Public | Separately deployed OAuth-backed MCP server |
+| `PRYV_TLS_MODE` | Server only | `prefer` (default) offers hybrid TLS 1.3 with classical fallback. `require` offers only X25519MLKEM768. |
 
-The server-only URLs accept only HTTP or HTTPS URLs and must not contain embedded credentials.
+Use HTTPS service URLs without embedded credentials. For local development, the compatibility
+policy accepts HTTP on loopback. Browser requests negotiate TLS independently at the public origin.
+
+When running the two Pryv TEE services directly, point the API and subscription proxies at
+Flask on port 5000 and the MPP playground proxy at the Node payment gateway on port 3001.
+The dashboard runs on port 1147. If you already copied the example to `.env.local`, set
+`PRIVATE_MPP_API_BASE_URL=http://127.0.0.1:3001` there and restart the dashboard.
 
 ## Optional integrations
 

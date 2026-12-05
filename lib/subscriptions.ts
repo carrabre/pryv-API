@@ -1,7 +1,10 @@
+import type {Account} from 'thirdweb/wallets'
+import {walletAuthParams} from './platform/api-client'
 import {loadStripe, type Stripe} from '@stripe/stripe-js'
 import {STRIPE_PK} from './constants'
 
 type BillingPortalOptions = {
+  account?: Account
   userId?: string
   userHash?: string | null
   subscriptionId?: string
@@ -126,13 +129,7 @@ export async function fetchSubscriptionDetails<T = any>(userId: string): Promise
   return data as T
 }
 
-export async function openBillingPortal(opts: {
-  userId?: string
-  userHash?: string | null
-  subscriptionId?: string // pass this if IPFS storage isn’t available yet
-  returnUrl?: string // defaults to the configured platform URL on the server
-  configuration?: string // optional Stripe Billing Portal configuration ID
-}) {
+export async function openBillingPortal(opts: BillingPortalOptions) {
   const url = await getBillingPortalUrl(opts)
   if (!url) throw new Error('Portal response missing url')
   window.location.href = url
@@ -164,11 +161,17 @@ function getPortalCacheKey(payload: BillingPortalPayload): string {
   ].join('|')
 }
 
-async function fetchPortalFromServer(payload: BillingPortalPayload): Promise<string> {
+async function fetchPortalFromServer(
+  payload: BillingPortalPayload,
+  account?: Account,
+): Promise<string> {
+  const auth = account
+    ? await walletAuthParams(account, {action: 'stripe_create_portal_session'})
+    : {}
   const res = await fetch(`/api/subscribe/portal`, {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify(payload),
+    body: JSON.stringify({...payload, ...auth}),
     cache: 'no-store',
   })
   const text = await res.text()
@@ -190,6 +193,9 @@ async function fetchPortalFromServer(payload: BillingPortalPayload): Promise<str
 
 async function ensureBillingPortalUrl(opts: BillingPortalOptions): Promise<string> {
   const payload = normalizePortalPayload(opts)
+  if (opts.account && payload.walletAddress?.toLowerCase() !== opts.account.address.toLowerCase()) {
+    throw new Error('The connected wallet must match the billing account.')
+  }
   const cacheKey = getPortalCacheKey(payload)
   const cached = portalCache.get(cacheKey)
   const now = Date.now()
@@ -200,7 +206,7 @@ async function ensureBillingPortalUrl(opts: BillingPortalOptions): Promise<strin
     return cached.inflight
   }
 
-  const inflight = fetchPortalFromServer(payload)
+  const inflight = fetchPortalFromServer(payload, opts.account)
     .then((url) => {
       portalCache.set(cacheKey, {url, fetchedAt: Date.now(), inflight: null})
       return url

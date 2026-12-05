@@ -1,8 +1,7 @@
+import {serviceBaseUrl} from './platform/service-url'
 export {DEV, PROD, TEST} from '@/lib/runtime'
 
-export const TEE_ENCLAVE_URL = process.env.NEXT_PUBLIC_TEE_ENCLAVE_URL
-  ? process.env.NEXT_PUBLIC_TEE_ENCLAVE_URL.replace(/\/+$/, '')
-  : undefined
+export const TEE_ENCLAVE_URL = serviceBaseUrl(process.env.NEXT_PUBLIC_TEE_ENCLAVE_URL) ?? undefined
 
 export const buildTeeEnclaveUrl = (path: string) => {
   if (!TEE_ENCLAVE_URL) return undefined

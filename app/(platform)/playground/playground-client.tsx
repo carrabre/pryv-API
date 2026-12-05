@@ -3,6 +3,7 @@
 import {useCallback, useMemo, useState} from 'react'
 import {PageHeader} from '@/components/platform/page-header'
 import {toast} from '@/components/toast-store'
+import {readChatStream} from '@/lib/platform/chat-stream'
 import {getApiBaseUrl} from '@/lib/platform/api-client'
 
 type PlaygroundResponse = {
@@ -220,6 +221,7 @@ export default function PlaygroundClient() {
 
     try {
       const res = await fetch(requestUrl, {
+        redirect: 'error',
         method: 'POST',
         headers: {
           ...(surface === 'bearer' ? {Authorization: `Bearer ${apiKey.trim()}`} : {}),
@@ -232,7 +234,9 @@ export default function PlaygroundClient() {
         const text = await res.text()
         const message = text ? text : `Request failed: ${res.status}`
         setError(message)
-        setResponse({output: '', raw: message, status: res.status})
+        const challenge = res.status === 402 ? res.headers.get('WWW-Authenticate') : null
+        const raw = challenge ? `WWW-Authenticate: ${challenge}\n\n${message}` : message
+        setResponse({output: '', raw, status: res.status})
         return
       }
 
@@ -241,39 +245,9 @@ export default function PlaygroundClient() {
           throw new Error('Streaming response was empty.')
         }
 
-        const reader = res.body.getReader()
-        const decoder = new TextDecoder()
-        let buffer = ''
-        let output = ''
-        let raw = ''
-
-        while (true) {
-          const {done, value} = await reader.read()
-          if (done) break
-          buffer += decoder.decode(value, {stream: true})
-
-          const frames = buffer.split('\n\n')
-          buffer = frames.pop() || ''
-
-          for (const frame of frames) {
-            const line = frame.trim()
-            if (!line.startsWith('data:')) continue
-            const data = line.slice('data:'.length).trim()
-            raw += `data: ${data}\n\n`
-            if (data === '[DONE]') {
-              setResponse({output, raw, status: res.status})
-              return
-            }
-            const evt = JSON.parse(data)
-            const delta = evt?.choices?.[0]?.delta?.content
-            if (typeof delta === 'string' && delta) {
-              output += delta
-              setResponse({output, raw, status: res.status})
-            }
-          }
-        }
-
-        setResponse({output, raw, status: res.status})
+        await readChatStream(res.body, (output, raw) => {
+          setResponse({output, raw, status: res.status})
+        })
         return
       }
 
@@ -291,7 +265,7 @@ export default function PlaygroundClient() {
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Request failed.'
       setError(message)
-      setResponse({output: '', raw: message, status: 0})
+      setResponse((partial) => partial ?? {output: '', raw: message, status: 0})
     } finally {
       setLoading(false)
     }
@@ -315,8 +289,9 @@ export default function PlaygroundClient() {
         <div className='rounded-md border border-border bg-background p-6 text-foreground lg:p-8'>
           <h2 className='text-2xl font-semibold text-foreground'>Request builder</h2>
           <p className='mt-2 text-sm text-muted-foreground'>
-            Use bearer mode for `pryv_...` keys. Use MPP mode to build direct-pay requests and
-            inspect the raw `402 Payment Required` challenge before wiring an MPP client.
+            Bearer requests go directly to the API. MPP requests pass through the dashboard and
+            payment gateway. Both use browser-managed transport. Enclave-verified inference is
+            unavailable in this playground.
           </p>
           <div className='mt-6 grid gap-4'>
             <div>

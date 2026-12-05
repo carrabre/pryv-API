@@ -2,6 +2,7 @@
 
 import {useAccount} from '@/components/account-provider'
 import {DISABLE_STRIPE_LOGS, STRIPE_PK, TEE_ENCLAVE_URL} from '@/lib/constants'
+import {walletAuthParams} from '@/lib/platform/api-client'
 import {getBillingPortalUrl} from '@/lib/subscriptions'
 import {atom, getDefaultStore, useAtom} from 'jotai'
 import {useCallback, useEffect, useState} from 'react'
@@ -233,7 +234,7 @@ export function useSubscription(): UseSubscriptionReturn {
    * Fetch subscription from Stripe API
    */
   const fetchSubscription = useCallback(
-    async (options?: {force?: boolean}) => {
+    async (options?: {force?: boolean; verifyWallet?: boolean}) => {
       const force = Boolean(options?.force)
       // If auth is still reconnecting (e.g., tab was idle), avoid clearing
       // the last-known subscription state to prevent flashing the UI icon.
@@ -264,8 +265,10 @@ export function useSubscription(): UseSubscriptionReturn {
       const inflight = currentWallet ? globals.inflightFetchByWallet.get(currentWallet) : undefined
       if (inflight) {
         await inflight
-        setIsInitialized(true)
-        return
+        if (!options?.verifyWallet) {
+          setIsInitialized(true)
+          return
+        }
       }
       if (currentWallet) {
         // Allow fast polling if we're in the checkout pending window
@@ -300,7 +303,7 @@ export function useSubscription(): UseSubscriptionReturn {
           return
         }
         // Apply a short burst guard even when forcing (unless very first time with no lastAt)
-        if (lastAt > 0 && Date.now() - lastAt < MIN_BURST_GUARD_MS) {
+        if (!options?.verifyWallet && lastAt > 0 && Date.now() - lastAt < MIN_BURST_GUARD_MS) {
           setIsInitialized(true)
           return
         }
@@ -313,6 +316,17 @@ export function useSubscription(): UseSubscriptionReturn {
 
           const url = `/api/subscribe/status?userId=${encodeURIComponent(walletAddress)}`
 
+          const signedHeaders = async (action: 'subscription_status' | 'subscription_details') => {
+            const headers: Record<string, string> = {}
+            if (options?.verifyWallet) {
+              if (!user) throw new Error('Connect your wallet to verify your subscription.')
+              const {walletAddress, message, signature} = await walletAuthParams(user, {action})
+              headers['x-wallet-address'] = walletAddress
+              headers['x-pryv-tee-auth-message'] = message
+              headers['x-pryv-tee-auth-signature'] = signature
+            }
+            return headers
+          }
           const response = await fetch(url, {
             method: 'GET',
             headers: {
@@ -320,16 +334,23 @@ export function useSubscription(): UseSubscriptionReturn {
               Accept: 'application/json',
               'Cache-Control': 'no-store',
               'x-wallet-address': walletAddress,
+              ...(await signedHeaders('subscription_status')),
             },
             cache: 'no-store',
             credentials: 'include',
           })
 
           if (!response.ok) {
-            // Gracefully handle unauthorized/forbidden as "no subscription" without error noise
+            // Background refreshes have no wallet proof. Preserve the last verified status.
             if (response.status === 401 || response.status === 403) {
-              setSubscription(null)
-              setServerHasSubscription(false)
+              if (
+                getDefaultStore().get(subscriptionAtom)?.walletAddress.toLowerCase() !==
+                currentWallet.toLowerCase()
+              ) {
+                setSubscription(null)
+                setServerHasSubscription(null)
+              }
+              if (options?.verifyWallet) throw new Error('Wallet verification failed.')
               return
             }
             const errorData = await response.text().catch(() => '')
@@ -350,7 +371,11 @@ export function useSubscription(): UseSubscriptionReturn {
               const detailsRes = await fetch(
                 `/api/subscribe/details?userId=${encodeURIComponent(walletAddress)}`,
                 {
-                  headers: {Accept: 'application/json', 'Cache-Control': 'no-store'},
+                  headers: {
+                    Accept: 'application/json',
+                    'Cache-Control': 'no-store',
+                    ...(await signedHeaders('subscription_details')),
+                  },
                   cache: 'no-store',
                   credentials: 'include',
                 },
@@ -399,10 +424,12 @@ export function useSubscription(): UseSubscriptionReturn {
       try {
         await p
       } finally {
-        if (currentWallet) getGlobalSubsState().inflightFetchByWallet.delete(currentWallet)
+        if (currentWallet && getGlobalSubsState().inflightFetchByWallet.get(currentWallet) === p) {
+          getGlobalSubsState().inflightFetchByWallet.delete(currentWallet)
+        }
       }
     },
-    [isAuthenticated, walletAddress, authLoading, isBillingConfigured],
+    [isAuthenticated, walletAddress, authLoading, isBillingConfigured, user],
   )
 
   const createCheckout = useCallback(
@@ -515,16 +542,24 @@ export function useSubscription(): UseSubscriptionReturn {
     if (!isBillingConfigured) return null
 
     try {
-      const url = await getBillingPortalUrl(
-        subscription?.stripeSubId
-          ? {userId: walletAddress, subscriptionId: subscription.stripeSubId, userHash}
-          : {userId: walletAddress, userHash},
-      )
+      const url = await getBillingPortalUrl({
+        userId: walletAddress,
+        userHash,
+        account: user ?? undefined,
+        subscriptionId: subscription?.stripeSubId,
+      })
       return url || null
     } catch {
       return null
     }
-  }, [isAuthenticated, walletAddress, isBillingConfigured, subscription?.stripeSubId, userHash])
+  }, [
+    isAuthenticated,
+    walletAddress,
+    isBillingConfigured,
+    subscription?.stripeSubId,
+    userHash,
+    user,
+  ])
 
   const cancelSubscription = useCallback(
     async (mode: 'now' | 'period_end' = 'period_end') => {
@@ -538,6 +573,14 @@ export function useSubscription(): UseSubscriptionReturn {
           headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({userId: walletAddress, mode}),
         })
+        if ((res.status === 404 || res.status === 405) && mode === 'period_end') {
+          // Pryv TEE manages cancellation at period end in the Stripe customer portal.
+          const portal = await getPortalUrl()
+          if (!portal)
+            throw new Error('Connect the billing wallet to open the cancellation portal.')
+          window.location.assign(portal)
+          return
+        }
         const text = await res.text()
         if (!res.ok) {
           setError(sanitizeErrorMessage(text))
@@ -548,14 +591,14 @@ export function useSubscription(): UseSubscriptionReturn {
         setIsLoading(false)
       }
     },
-    [isAuthenticated, walletAddress, fetchSubscription, isBillingConfigured],
+    [isAuthenticated, walletAddress, fetchSubscription, isBillingConfigured, getPortalUrl],
   )
 
   /**
    * Refresh subscription data
    */
   const refreshSubscription = useCallback(async () => {
-    await fetchSubscription({force: true})
+    await fetchSubscription({force: true, verifyWallet: true})
   }, [fetchSubscription])
 
   // Auto-fetch subscription when auth state changes

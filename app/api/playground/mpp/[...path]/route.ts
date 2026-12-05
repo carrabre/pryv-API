@@ -1,11 +1,10 @@
-import {normalizeProxyBaseUrl, proxyRequestToBackend} from '@/lib/platform/proxy'
+import {privateUpstream} from '@/lib/platform/private-upstream'
+import {proxyRequestToBackend} from '@/lib/platform/proxy'
 
-export const runtime = 'edge'
+export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
-const targetBaseUrl =
-  normalizeProxyBaseUrl(process.env.PRIVATE_MPP_API_BASE_URL) ??
-  normalizeProxyBaseUrl(process.env.PRIVATE_API_BASE_URL)
+const target = privateUpstream('mpp')
 const MISSING_CONFIG_MESSAGE =
   'Missing PRIVATE_MPP_API_BASE_URL (or PRIVATE_API_BASE_URL) for the MPP playground proxy.'
 
@@ -14,20 +13,9 @@ function buildUpstreamPath(path: string[]) {
 }
 
 async function proxyToBackend(req: Request, pathname: string) {
-  try {
-    return await proxyRequestToBackend(req, targetBaseUrl, pathname, {
-      missingConfigMessage: MISSING_CONFIG_MESSAGE,
-    })
-  } catch {
-    return Response.json(
-      {
-        error: {
-          message: 'Failed to reach the configured MPP upstream.',
-        },
-      },
-      {status: 502},
-    )
-  }
+  return proxyRequestToBackend(req, target, pathname, {
+    missingConfigMessage: MISSING_CONFIG_MESSAGE,
+  })
 }
 
 type RouteContext = {
