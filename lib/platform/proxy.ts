@@ -40,7 +40,10 @@ export async function proxyRequestToBackend(
   }: ProxyRequestOptions,
 ) {
   if (!target) {
-    return Response.json({error: {message: missingConfigMessage}}, {status: 500})
+    return Response.json(
+      {error: {message: missingConfigMessage}},
+      {status: 500, headers: {'Cache-Control': 'no-store'}},
+    )
   }
 
   const url = new URL(`${target.baseUrl}${pathname}`)
@@ -76,21 +79,17 @@ export async function proxyRequestToBackend(
       target.pin,
     )
     // A browser following a 307/308 could replay a wallet or payment request over another hop.
-    if (
-      mode === 'require' &&
-      upstream.headers.location &&
-      [301, 302, 303, 307, 308].includes(upstream.statusCode)
-    ) {
+    if (upstream.headers.location && [301, 302, 303, 307, 308].includes(upstream.statusCode)) {
       upstream.body.resume()
       return Response.json(
-        {error: {message: 'Upstream redirects are disabled in required TLS mode.'}},
-        {status: 502},
+        {error: {message: 'Upstream redirects are disabled.'}},
+        {status: 502, headers: {'Cache-Control': 'no-store'}},
       )
     }
   } catch {
     return Response.json(
       {error: {message: 'Failed to reach the configured upstream.'}},
-      {status: 502},
+      {status: 502, headers: {'Cache-Control': 'no-store'}},
     )
   }
 
@@ -115,6 +114,9 @@ export async function proxyRequestToBackend(
   }
 
   if (!forwardSetCookie) responseHeaders.delete('set-cookie')
+  if (!responseHeaders.has('cache-control')) {
+    responseHeaders.set('cache-control', 'no-store')
+  }
 
   const {body, statusCode} = upstream
   if (method === 'HEAD' || [204, 205, 304].includes(statusCode)) {

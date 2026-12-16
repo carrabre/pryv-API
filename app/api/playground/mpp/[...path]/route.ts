@@ -8,15 +8,17 @@ const target = privateUpstream('mpp')
 const MISSING_CONFIG_MESSAGE =
   'Missing PRIVATE_MPP_API_BASE_URL (or PRIVATE_API_BASE_URL) for the MPP playground proxy.'
 
-const ALLOWED_MPP_PATHS = new Set([
-  'v1/models',
-  'v1/chat/completions',
-  'v1/chat/completions/capabilities',
-  'v1/pii/preview',
-  'api/v1/keys',
+const ALLOWED_MPP_METHODS = new Map<string, readonly string[]>([
+  ['v1/models', ['GET', 'HEAD']],
+  ['v1/chat/completions', ['POST']],
+  ['v1/chat/completions/capabilities', ['GET', 'HEAD']],
+  ['v1/pii/preview', ['POST']],
+  ['api/v1/keys', ['GET', 'POST']],
 ])
 
-function buildUpstreamPath(path: string[]): string | null {
+function buildUpstreamTarget(
+  path: string[],
+): {pathname: string; allowedMethods: readonly string[]} | null {
   if (!Array.isArray(path) || path.length === 0) return null
   const decodedSegments: string[] = []
   for (const segment of path) {
@@ -33,8 +35,12 @@ function buildUpstreamPath(path: string[]): string | null {
     decodedSegments.push(segment)
   }
   const normalized = decodedSegments.join('/')
-  if (!ALLOWED_MPP_PATHS.has(normalized)) return null
-  return `/mpp/${decodedSegments.map((segment) => encodeURIComponent(segment)).join('/')}`
+  const allowedMethods = ALLOWED_MPP_METHODS.get(normalized)
+  if (!allowedMethods) return null
+  return {
+    pathname: `/mpp/${decodedSegments.map((segment) => encodeURIComponent(segment)).join('/')}`,
+    allowedMethods,
+  }
 }
 
 async function proxyToBackend(req: Request, pathname: string) {
@@ -49,11 +55,26 @@ type RouteContext = {
 
 async function handleRequest(req: Request, {params}: RouteContext) {
   const {path} = await params
-  const upstreamPath = buildUpstreamPath(path)
-  if (!upstreamPath) {
-    return Response.json({error: {message: 'Invalid MPP proxy path.'}}, {status: 400})
+  const resolved = buildUpstreamTarget(path)
+  if (!resolved) {
+    return Response.json(
+      {error: {message: 'Invalid MPP proxy path.'}},
+      {status: 400, headers: {'Cache-Control': 'no-store'}},
+    )
   }
-  return proxyToBackend(req, upstreamPath)
+  if (!resolved.allowedMethods.includes(req.method.toUpperCase())) {
+    return Response.json(
+      {error: {message: 'Method not allowed for this MPP proxy endpoint.'}},
+      {
+        status: 405,
+        headers: {
+          Allow: resolved.allowedMethods.join(', '),
+          'Cache-Control': 'no-store',
+        },
+      },
+    )
+  }
+  return proxyToBackend(req, resolved.pathname)
 }
 
 export async function GET(req: Request, ctx: RouteContext) {
@@ -65,17 +86,5 @@ export async function HEAD(req: Request, ctx: RouteContext) {
 }
 
 export async function POST(req: Request, ctx: RouteContext) {
-  return handleRequest(req, ctx)
-}
-
-export async function PUT(req: Request, ctx: RouteContext) {
-  return handleRequest(req, ctx)
-}
-
-export async function PATCH(req: Request, ctx: RouteContext) {
-  return handleRequest(req, ctx)
-}
-
-export async function DELETE(req: Request, ctx: RouteContext) {
   return handleRequest(req, ctx)
 }

@@ -132,7 +132,10 @@
   "pnpm": {
     "overrides": {
       "cross-spawn": ">=7.1.0",
-      "shell-quote": ">=1.11.0"
+      "shell-quote": ">=1.11.0",
+      "ws": ">=8.23.2",
+      "node-forge": ">=1.4.1",
+      "qs": ">=6.16.1"
     }
   }
 }
