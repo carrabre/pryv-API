@@ -12,7 +12,7 @@ const mcpUrl = process.env.NEXT_PUBLIC_MCP_URL || 'https://mcp.example.com/mcp'
 const probeSnippet = `curl -i ${mcpUrl}`
 
 const piiSnippet = `{
-  "model": "gpt-5.5",
+  "model": "gpt-6.2-sol",
   "messages": [
     {
       "role": "user",

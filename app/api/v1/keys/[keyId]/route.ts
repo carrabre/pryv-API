@@ -12,7 +12,12 @@ async function proxyToBackend(req: Request, pathname: string) {
   })
 }
 
+const SAFE_KEY_ID_RE = /^[A-Za-z0-9_-]{8,128}$/
+
 export async function DELETE(req: Request, {params}: {params: Promise<{keyId: string}>}) {
   const {keyId} = await params
+  if (typeof keyId !== 'string' || !SAFE_KEY_ID_RE.test(keyId)) {
+    return Response.json({error: {message: 'Invalid keyId format.'}}, {status: 400})
+  }
   return proxyToBackend(req, `/api/v1/keys/${encodeURIComponent(keyId)}`)
 }

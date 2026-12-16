@@ -12,7 +12,7 @@ const res = await fetch('${apiBaseUrl}/v1/chat/completions', {
     'Content-Type': 'application/json'
   },
   body: JSON.stringify({
-    model: 'gpt-5.5',
+    model: 'gpt-6.2-sol',
     messages: [{ role: 'user', content: 'Hello Pryv!' }],
     stream: false
   })

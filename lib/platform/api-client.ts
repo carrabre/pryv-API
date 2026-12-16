@@ -12,6 +12,7 @@ export type WalletAction =
   | 'checkout'
   | 'balance'
   | 'ledger'
+  | 'stripe_create_checkout_session'
   | 'stripe_create_portal_session'
   | 'subscription_status'
   | 'subscription_details'

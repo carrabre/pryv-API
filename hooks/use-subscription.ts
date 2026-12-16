@@ -482,7 +482,10 @@ export function useSubscription(): UseSubscriptionReturn {
         }
 
         const url = `/api/subscribe`
-        const body = {userId: userHash, walletAddress, priceId: finalPriceId}
+        const auth = user
+          ? await walletAuthParams(user, {action: 'stripe_create_checkout_session'})
+          : {}
+        const body = {userId: userHash, walletAddress, priceId: finalPriceId, ...auth}
 
         const response = await fetch(url, {
           method: 'POST',
@@ -528,7 +531,7 @@ export function useSubscription(): UseSubscriptionReturn {
         setIsLoading(false)
       }
     },
-    [isAuthenticated, walletAddress, isBillingConfigured, userHash],
+    [isAuthenticated, walletAddress, isBillingConfigured, userHash, user],
   )
 
   const createSubscription = useCallback(async () => createCheckout(), [createCheckout])

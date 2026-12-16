@@ -261,11 +261,23 @@ function applyTeePrivacyHeaders(response: Response) {
   response.headers.set('X-DNS-Prefetch-Control', 'off')
 }
 
+function applyBaseSecurityHeaders(response: Response) {
+  response.headers.set('X-Content-Type-Options', 'nosniff')
+  response.headers.set('X-Frame-Options', 'DENY')
+  if (!response.headers.has('Referrer-Policy')) {
+    response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin')
+  }
+  if (!response.headers.has('Permissions-Policy')) {
+    response.headers.set('Permissions-Policy', TEE_PERMISSIONS_POLICY)
+  }
+}
+
 function applyTeePrivacyHeadersIfNeeded(response: Response, request: Request, requestUrl: URL) {
   if (isTeeRequest(request, requestUrl)) applyTeePrivacyHeaders(response)
 }
 
 function finishNextResponse(response: Response, request: Request, requestUrl: URL) {
+  applyBaseSecurityHeaders(response)
   applyTeePrivacyHeadersIfNeeded(response, request, requestUrl)
   return maybeAddBootClearSiteDataHeader(response)
 }

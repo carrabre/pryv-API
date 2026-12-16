@@ -769,7 +769,7 @@ export function useChat({
 
         // Auto-switch model for PDFs if current model doesn't support them
         if (hasPdfs && !supportsPdf(effectiveModelId)) {
-          const compatibleModel: ModelId = 'claude-sonnet-4-6'
+          const compatibleModel: ModelId = 'claude-sonnet-5-5'
           if (DEV) {
             console.info('[use-chat] auto switching for PDF support', {
               previousModel: effectiveModelId,

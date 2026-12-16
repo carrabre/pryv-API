@@ -3,6 +3,7 @@
 import {useCallback, useMemo, useState} from 'react'
 import {PageHeader} from '@/components/platform/page-header'
 import {toast} from '@/components/toast-store'
+import {chatModels, DEFAULT_CHAT_MODEL} from '@/lib/ai/models'
 import {readChatStream} from '@/lib/platform/chat-stream'
 import {getApiBaseUrl} from '@/lib/platform/api-client'
 
@@ -23,14 +24,7 @@ type UploadedAsset = {
   kind: 'image' | 'video'
 }
 
-const modelOptions = [
-  {id: 'claude-opus-4-7', name: 'Claude Opus 4.7'},
-  {id: 'claude-sonnet-4-6', name: 'Claude Sonnet 4.6'},
-  {id: 'gemini-3.1-pro-preview', name: 'Gemini 3.1 Pro Preview'},
-  {id: 'gpt-5.4', name: 'GPT 5.4'},
-  {id: 'gpt-5.5', name: 'GPT 5.5'},
-  {id: 'grok-4-1-fast-reasoning', name: 'Grok 4.1 Fast Reasoning'},
-] as const
+const modelOptions = chatModels.map((model) => ({id: model.id, name: model.name}))
 
 const piiEntityOptions = [
   'EMAIL_ADDRESS',
@@ -96,7 +90,7 @@ export default function PlaygroundClient() {
   const canUseBearerApi = Boolean(apiBaseUrl)
   const [surface, setSurface] = useState<ApiSurface>('bearer')
   const [apiKey, setApiKey] = useState('')
-  const [model, setModel] = useState('gpt-5.5')
+  const [model, setModel] = useState<string>(DEFAULT_CHAT_MODEL)
   const [prompt, setPrompt] = useState('Hello from the Pryv API Playground.')
   const [stream, setStream] = useState(false)
   const [endpoint, setEndpoint] = useState<EndpointMode>('chat')

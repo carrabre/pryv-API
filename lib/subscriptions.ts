@@ -69,15 +69,23 @@ export async function ensurePriceId(preferred?: string): Promise<string> {
   return first
 }
 
-export async function createCheckout(userId: string, walletAddress: string, priceId?: string) {
+export async function createCheckout(
+  userId: string,
+  walletAddress: string,
+  priceId?: string,
+  account?: Account,
+) {
   if (!userId) throw new Error('userId is required')
   if (!walletAddress) throw new Error('walletAddress is required')
 
   const finalPriceId = await ensurePriceId(priceId)
+  const auth = account
+    ? await walletAuthParams(account, {action: 'stripe_create_checkout_session'})
+    : {}
   const res = await fetch(`/api/subscribe`, {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({userId, walletAddress, priceId: finalPriceId}),
+    body: JSON.stringify({userId, walletAddress, priceId: finalPriceId, ...auth}),
   })
 
   const data = (await res.json()) as CheckoutResponse | {error: string; details?: string}

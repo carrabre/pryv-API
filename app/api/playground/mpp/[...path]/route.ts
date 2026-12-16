@@ -8,8 +8,33 @@ const target = privateUpstream('mpp')
 const MISSING_CONFIG_MESSAGE =
   'Missing PRIVATE_MPP_API_BASE_URL (or PRIVATE_API_BASE_URL) for the MPP playground proxy.'
 
-function buildUpstreamPath(path: string[]) {
-  return `/mpp/${path.map((segment) => encodeURIComponent(segment)).join('/')}`
+const ALLOWED_MPP_PATHS = new Set([
+  'v1/models',
+  'v1/chat/completions',
+  'v1/chat/completions/capabilities',
+  'v1/pii/preview',
+  'api/v1/keys',
+])
+
+function buildUpstreamPath(path: string[]): string | null {
+  if (!Array.isArray(path) || path.length === 0) return null
+  const decodedSegments: string[] = []
+  for (const segment of path) {
+    if (
+      typeof segment !== 'string' ||
+      !segment ||
+      segment === '.' ||
+      segment === '..' ||
+      segment.includes('/') ||
+      segment.includes('\\')
+    ) {
+      return null
+    }
+    decodedSegments.push(segment)
+  }
+  const normalized = decodedSegments.join('/')
+  if (!ALLOWED_MPP_PATHS.has(normalized)) return null
+  return `/mpp/${decodedSegments.map((segment) => encodeURIComponent(segment)).join('/')}`
 }
 
 async function proxyToBackend(req: Request, pathname: string) {
@@ -24,7 +49,11 @@ type RouteContext = {
 
 async function handleRequest(req: Request, {params}: RouteContext) {
   const {path} = await params
-  return proxyToBackend(req, buildUpstreamPath(path))
+  const upstreamPath = buildUpstreamPath(path)
+  if (!upstreamPath) {
+    return Response.json({error: {message: 'Invalid MPP proxy path.'}}, {status: 400})
+  }
+  return proxyToBackend(req, upstreamPath)
 }
 
 export async function GET(req: Request, ctx: RouteContext) {

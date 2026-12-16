@@ -81,7 +81,7 @@ const oneShotSnippet = `const preview = await fetch('${apiBaseUrl}/mpp/v1/pii/pr
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({
-    model: 'gpt-5.5',
+    model: 'gpt-6.2-sol',
     messages: [{ role: 'user', content: 'Email me at test@example.com' }],
     piiEntities: ['EMAIL_ADDRESS']
   })
@@ -99,7 +99,7 @@ const keyPurchase = await fetch('${apiBaseUrl}/mpp/api/v1/keys', {
 }).then((r) => r.json())`
 
 const chatBodySnippet = `{
-  "model": "gpt-5.5",
+  "model": "gpt-6.2-sol",
   "stream": true,
   "messages": [
     {
@@ -127,7 +127,7 @@ const bearerSnippet = `curl ${apiBaseUrl}/v1/chat/completions \\
   -H "Authorization: Bearer $PRYV_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{
-    "model": "gpt-5.5",
+    "model": "gpt-6.2-sol",
     "messages": [{ "role": "user", "content": "Hello Pryv" }],
     "stream": false
   }'`

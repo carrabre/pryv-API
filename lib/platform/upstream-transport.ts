@@ -44,6 +44,10 @@ function dispatcher(mode: UpstreamTlsMode, pin?: string) {
   if (!agent) {
     const secureContext = createSecureContext(tlsOptions(mode))
     agent = new Agent({
+      connections: 64,
+      keepAliveTimeout: 30_000,
+      keepAliveMaxTimeout: 120_000,
+      pipelining: 1,
       connect: {
         secureContext,
         rejectUnauthorized: true,
