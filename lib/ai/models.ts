@@ -1,6 +1,12 @@
-import {Models, type Model, type ModelId, type ModelName} from '@/lib/ai/model-catalog'
+import {
+  Models,
+  type Model,
+  type ModelId,
+  type ModelName,
+  type ReasoningEffort,
+} from '@/lib/ai/model-catalog'
 export {Models} from '@/lib/ai/model-catalog'
-export type {ModelId, ModelName, ModelProvider} from '@/lib/ai/model-catalog'
+export type {ModelId, ModelName, ModelProvider, ReasoningEffort} from '@/lib/ai/model-catalog'
 
 const DEV = process.env.NODE_ENV === 'development'
 
@@ -96,4 +102,10 @@ export function supportsWebSearch(id: ModelId): boolean {
 
 export function supportsPdf(id: ModelId): boolean {
   return Boolean(Models[resolveModelId(id)]?.supportsPdf)
+}
+
+export function getSupportedReasoningEfforts(
+  id: string | null | undefined,
+): readonly ReasoningEffort[] {
+  return Models[resolveModelId(id)].reasoningEfforts
 }

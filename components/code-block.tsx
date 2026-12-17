@@ -1,8 +1,7 @@
 'use client'
 
 import type {Element} from 'hast'
-import {useState} from 'react'
-import type {ReactNode} from 'react'
+import {useEffect, useRef, useState, type ReactNode} from 'react'
 
 interface CodeBlockProps {
   node?: Element
@@ -12,6 +11,15 @@ interface CodeBlockProps {
 }
 
 export function CodeBlock({inline = false, className = '', children, ...props}: CodeBlockProps) {
+  const [copied, setCopied] = useState(false)
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
+    }
+  }, [])
+
   if (inline) {
     return (
       <code
@@ -25,13 +33,13 @@ export function CodeBlock({inline = false, className = '', children, ...props}: 
 
   const lang = (className || '').replace('language-', '')
   const code = String(children ?? '')
-  const [copied, setCopied] = useState(false)
 
   async function onCopy() {
     try {
       await navigator.clipboard.writeText(code)
       setCopied(true)
-      setTimeout(() => setCopied(false), 1500)
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
+      copyTimerRef.current = setTimeout(() => setCopied(false), 1500)
     } catch {}
   }
 

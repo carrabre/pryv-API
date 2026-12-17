@@ -5,6 +5,7 @@ import {
   DEFAULT_CHAT_MODEL,
   chatModels,
   getModel,
+  getSupportedReasoningEfforts,
   resolveModelId,
   supportsPdf,
   supportsWebSearch,
@@ -37,6 +38,28 @@ test('canonical API model catalog matches the Pryv backend contract', () => {
   assert.equal(supportsWebSearch('claude-sonnet-5-5'), true)
   assert.equal(supportsWebSearch('claude-opus-5-5'), true)
   assert.equal(supportsPdf('grok-4.3'), true)
+
+  for (const model of chatModels) {
+    assert.ok(model.reasoningEfforts.length > 0, `${model.id} missing reasoningEfforts`)
+    assert.ok(
+      (model.reasoningEfforts as readonly string[]).includes(model.defaultReasoningEffort),
+      `${model.id} defaultReasoningEffort not in reasoningEfforts`,
+    )
+    assert.deepEqual(getSupportedReasoningEfforts(model.id), model.reasoningEfforts)
+  }
+  assert.deepEqual(getSupportedReasoningEfforts('gpt-6.3-astra'), [
+    'low',
+    'medium',
+    'high',
+    'xhigh',
+    'max',
+  ])
+  assert.deepEqual(getSupportedReasoningEfforts('gemini-4-carbon'), [
+    'none',
+    'low',
+    'medium',
+    'high',
+  ])
 })
 
 test('legacy model ids normalize to the canonical API catalog', () => {

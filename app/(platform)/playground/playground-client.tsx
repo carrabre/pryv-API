@@ -1,20 +1,32 @@
 'use client'
 
-import {useCallback, useMemo, useState} from 'react'
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react'
 import {PageHeader} from '@/components/platform/page-header'
 import {toast} from '@/components/toast-store'
-import {chatModels, DEFAULT_CHAT_MODEL} from '@/lib/ai/models'
-import {readChatStream} from '@/lib/platform/chat-stream'
+import {
+  chatModels,
+  DEFAULT_CHAT_MODEL,
+  getSupportedReasoningEfforts,
+  isModelId,
+  resolveModelId,
+  type ModelProvider,
+  type ReasoningEffort,
+} from '@/lib/ai/models'
+import {readChatStream, type ChatStreamUsage} from '@/lib/platform/chat-stream'
 import {getApiBaseUrl} from '@/lib/platform/api-client'
 
 type PlaygroundResponse = {
   output: string
   raw: string
   status: number
+  elapsedMs: number | null
+  ttftMs: number | null
+  usage: ChatStreamUsage | null
 }
 
 type ApiSurface = 'bearer' | 'mpp'
 type EndpointMode = 'chat' | 'preview'
+type ReasoningSelection = 'default' | ReasoningEffort
 
 type UploadedAsset = {
   id: string
@@ -24,7 +36,32 @@ type UploadedAsset = {
   kind: 'image' | 'video'
 }
 
-const modelOptions = chatModels.map((model) => ({id: model.id, name: model.name}))
+const providerOrder: readonly ModelProvider[] = ['openai', 'anthropic', 'google', 'xai']
+const providerLabels: Record<ModelProvider, string> = {
+  openai: 'OpenAI',
+  anthropic: 'Anthropic',
+  google: 'Google',
+  xai: 'xAI',
+}
+
+const groupedModelOptions = providerOrder
+  .map((provider) => ({
+    provider,
+    label: providerLabels[provider],
+    models: chatModels
+      .filter((item) => item.provider === provider)
+      .map((item) => ({id: item.id, name: item.name})),
+  }))
+  .filter((group) => group.models.length > 0)
+
+const reasoningLabels: Record<ReasoningEffort, string> = {
+  none: 'None',
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+  xhigh: 'X-High',
+  max: 'Max',
+}
 
 const piiEntityOptions = [
   'EMAIL_ADDRESS',
@@ -76,6 +113,10 @@ function formatJson(value: unknown) {
   }
 }
 
+function shellSingleQuote(value: string) {
+  return `'${value.replace(/'/g, `'\\''`)}'`
+}
+
 function toDataUrl(file: File) {
   return new Promise<string>((resolve, reject) => {
     const reader = new FileReader()
@@ -85,14 +126,22 @@ function toDataUrl(file: File) {
   })
 }
 
+function isAbortError(err: unknown) {
+  return (
+    (err instanceof DOMException && err.name === 'AbortError') ||
+    (err instanceof Error && err.name === 'AbortError')
+  )
+}
+
 export default function PlaygroundClient() {
   const apiBaseUrl = getApiBaseUrl()
   const canUseBearerApi = Boolean(apiBaseUrl)
   const [surface, setSurface] = useState<ApiSurface>('bearer')
   const [apiKey, setApiKey] = useState('')
   const [model, setModel] = useState<string>(DEFAULT_CHAT_MODEL)
+  const [reasoning, setReasoning] = useState<ReasoningSelection>('default')
   const [prompt, setPrompt] = useState('Hello from the Pryv API Playground.')
-  const [stream, setStream] = useState(false)
+  const [stream, setStream] = useState(true)
   const [endpoint, setEndpoint] = useState<EndpointMode>('chat')
   const [piiEntities, setPiiEntities] = useState<Array<(typeof piiEntityOptions)[number]>>([
     'EMAIL_ADDRESS',
@@ -102,6 +151,31 @@ export default function PlaygroundClient() {
   const [loading, setLoading] = useState(false)
   const [response, setResponse] = useState<PlaygroundResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [copiedTarget, setCopiedTarget] = useState<'json' | 'curl' | 'output' | null>(null)
+  const abortControllerRef = useRef<AbortController | null>(null)
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const param = new URLSearchParams(window.location.search).get('model')
+    if (!param) return
+    const resolved = isModelId(param) ? param : resolveModelId(param)
+    setModel(resolved)
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort()
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
+    }
+  }, [])
+
+  const supportedEfforts = useMemo(() => getSupportedReasoningEfforts(model), [model])
+
+  const effectiveReasoning: ReasoningSelection = useMemo(() => {
+    if (reasoning === 'default') return 'default'
+    return (supportedEfforts as readonly string[]).includes(reasoning) ? reasoning : 'default'
+  }, [reasoning, supportedEfforts])
 
   const messageContent = useMemo(() => {
     if (!assets.length) return prompt
@@ -130,13 +204,16 @@ export default function PlaygroundClient() {
         ...(piiEntities.length ? {piiEntities} : {}),
       }
     }
+    const streamEnabled = surface === 'mpp' ? true : stream
     return {
       model,
       messages: [{role: 'user', content: messageContent}],
-      stream: surface === 'mpp' ? true : stream,
+      stream: streamEnabled,
+      ...(surface === 'bearer' && streamEnabled ? {stream_options: {include_usage: true}} : {}),
+      ...(effectiveReasoning !== 'default' ? {reasoning: {effort: effectiveReasoning}} : {}),
       ...(piiEntities.length ? {piiEntities} : {}),
     }
-  }, [endpoint, messageContent, model, piiEntities, stream, surface])
+  }, [effectiveReasoning, endpoint, messageContent, model, piiEntities, stream, surface])
 
   const requestPreview = useMemo(() => formatJson(requestBody), [requestBody])
 
@@ -153,6 +230,27 @@ export default function PlaygroundClient() {
     }
     return `${apiBaseUrl}${requestPath}`
   }, [apiBaseUrl, requestPath, surface])
+
+  const curlSnippet = useMemo(() => {
+    const base = apiBaseUrl || 'https://api.pryv.ai'
+    const fullUrl = surface === 'mpp' ? `${base}${requestPath}` : `${base}${requestPath}`
+    const headers = [
+      '-H "Content-Type: application/json"',
+      surface === 'bearer' ? '-H "Authorization: Bearer $PRYV_API_KEY"' : null,
+    ].filter(Boolean)
+    return `curl -X POST ${shellSingleQuote(fullUrl)} \\\n  ${headers.join(' \\\n  ')} \\\n  -d ${shellSingleQuote(JSON.stringify(requestBody))}`
+  }, [apiBaseUrl, requestBody, requestPath, surface])
+
+  const handleCopyText = useCallback(async (value: string, target: 'json' | 'curl' | 'output') => {
+    try {
+      await navigator.clipboard.writeText(value)
+      setCopiedTarget(target)
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
+      copyTimerRef.current = setTimeout(() => setCopiedTarget(null), 1500)
+    } catch {
+      toast({type: 'error', description: 'Clipboard access failed.'})
+    }
+  }, [])
 
   const togglePiiEntity = useCallback((entity: (typeof piiEntityOptions)[number]) => {
     setPiiEntities((current) =>
@@ -191,6 +289,12 @@ export default function PlaygroundClient() {
     setAssets((prev) => prev.filter((asset) => asset.id !== id))
   }, [])
 
+  const handleStop = useCallback(() => {
+    abortControllerRef.current?.abort()
+    abortControllerRef.current = null
+    setLoading(false)
+  }, [])
+
   const handleSubmit = useCallback(async () => {
     if (surface === 'bearer' && !canUseBearerApi) {
       toast({type: 'error', description: 'Missing NEXT_PUBLIC_API_BASE_URL.'})
@@ -209,6 +313,11 @@ export default function PlaygroundClient() {
       return
     }
 
+    abortControllerRef.current?.abort()
+    const controller = new AbortController()
+    abortControllerRef.current = controller
+    const startedAt = performance.now()
+
     setLoading(true)
     setError(null)
     setResponse(null)
@@ -216,6 +325,7 @@ export default function PlaygroundClient() {
     try {
       const res = await fetch(requestUrl, {
         redirect: 'error',
+        signal: controller.signal,
         method: 'POST',
         headers: {
           ...(surface === 'bearer' ? {Authorization: `Bearer ${apiKey.trim()}`} : {}),
@@ -230,7 +340,14 @@ export default function PlaygroundClient() {
         setError(message)
         const challenge = res.status === 402 ? res.headers.get('WWW-Authenticate') : null
         const raw = challenge ? `WWW-Authenticate: ${challenge}\n\n${message}` : message
-        setResponse({output: '', raw, status: res.status})
+        setResponse({
+          output: '',
+          raw,
+          status: res.status,
+          elapsedMs: Math.round(performance.now() - startedAt),
+          ttftMs: null,
+          usage: null,
+        })
         return
       }
 
@@ -239,28 +356,70 @@ export default function PlaygroundClient() {
           throw new Error('Streaming response was empty.')
         }
 
-        await readChatStream(res.body, (output, raw) => {
-          setResponse({output, raw, status: res.status})
+        await readChatStream(res.body, (output, raw, meta) => {
+          setResponse({
+            output,
+            raw,
+            status: res.status,
+            elapsedMs: Math.round(performance.now() - startedAt),
+            ttftMs: meta?.ttftMs ?? null,
+            usage: meta?.usage ?? null,
+          })
         })
         return
       }
 
       const json = await res.json()
+      const elapsedMs = Math.round(performance.now() - startedAt)
       if (endpoint === 'preview') {
         setResponse({
           output: formatJson(json?.preview ?? json),
           raw: formatJson(json),
           status: res.status,
+          elapsedMs,
+          ttftMs: null,
+          usage: null,
         })
         return
       }
       const output = json?.choices?.[0]?.message?.content ?? ''
-      setResponse({output, raw: formatJson(json), status: res.status})
+      const usage =
+        json?.usage && typeof json.usage === 'object'
+          ? {
+              prompt_tokens: json.usage.prompt_tokens ?? null,
+              completion_tokens: json.usage.completion_tokens ?? null,
+              total_tokens: json.usage.total_tokens ?? null,
+            }
+          : null
+      setResponse({
+        output,
+        raw: formatJson(json),
+        status: res.status,
+        elapsedMs,
+        ttftMs: null,
+        usage,
+      })
     } catch (err) {
+      if (isAbortError(err)) {
+        return
+      }
       const message = err instanceof Error ? err.message : 'Request failed.'
       setError(message)
-      setResponse((partial) => partial ?? {output: '', raw: message, status: 0})
+      setResponse(
+        (partial) =>
+          partial ?? {
+            output: '',
+            raw: message,
+            status: 0,
+            elapsedMs: Math.round(performance.now() - startedAt),
+            ttftMs: null,
+            usage: null,
+          },
+      )
     } finally {
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null
+      }
       setLoading(false)
     }
   }, [apiKey, canUseBearerApi, endpoint, model, prompt, requestBody, requestUrl, stream, surface])
@@ -324,8 +483,8 @@ export default function PlaygroundClient() {
                 onChange={(event) => {
                   const next = event.target.value as EndpointMode
                   setEndpoint(next)
-                  if (next === 'preview' && surface === 'bearer') setStream(false)
-                  if (next === 'chat' && surface === 'mpp') setStream(true)
+                  if (next === 'preview') setStream(false)
+                  else setStream(true)
                 }}
                 className='mt-2 w-full rounded-md border border-input bg-background px-4 py-3 text-sm text-foreground'
               >
@@ -376,38 +535,73 @@ export default function PlaygroundClient() {
                   onChange={(event) => setModel(event.target.value)}
                   className='mt-2 w-full rounded-md border border-input bg-background px-4 py-3 text-sm text-foreground'
                 >
-                  {modelOptions.map((option) => (
-                    <option key={option.id} value={option.id}>
-                      {option.name} ({option.id})
+                  {groupedModelOptions.map((group) => (
+                    <optgroup key={group.provider} label={group.label}>
+                      {group.models.map((option) => (
+                        <option key={option.id} value={option.id}>
+                          {option.name} ({option.id})
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label
+                  htmlFor='playground-reasoning'
+                  className='text-xs font-semibold uppercase tracking-[0.24em] text-muted-foreground'
+                >
+                  Reasoning effort
+                </label>
+                <select
+                  id='playground-reasoning'
+                  value={effectiveReasoning}
+                  disabled={endpoint === 'preview'}
+                  onChange={(event) => setReasoning(event.target.value as ReasoningSelection)}
+                  className='mt-2 w-full rounded-md border border-input bg-background px-4 py-3 text-sm text-foreground disabled:opacity-60'
+                >
+                  <option value='default'>Default (model setting)</option>
+                  {supportedEfforts.map((effort) => (
+                    <option key={effort} value={effort}>
+                      {reasoningLabels[effort]}
                     </option>
                   ))}
                 </select>
               </div>
-              <div className='flex items-end'>
-                <label className='flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.24em] text-muted-foreground'>
-                  <input
-                    type='checkbox'
-                    checked={surface === 'mpp' ? true : stream}
-                    onChange={(event) => setStream(event.target.checked)}
-                    disabled={endpoint === 'preview' || surface === 'mpp'}
-                    className='h-4 w-4 rounded border border-input disabled:opacity-60'
-                  />
-                  Stream response {surface === 'mpp' ? '(required)' : ''}
-                </label>
-              </div>
+            </div>
+            <div className='flex items-center'>
+              <label className='flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.24em] text-muted-foreground'>
+                <input
+                  type='checkbox'
+                  checked={surface === 'mpp' ? true : stream}
+                  onChange={(event) => setStream(event.target.checked)}
+                  disabled={endpoint === 'preview' || surface === 'mpp'}
+                  className='h-4 w-4 rounded border border-input disabled:opacity-60'
+                />
+                Stream response {surface === 'mpp' ? '(required)' : ''}
+              </label>
             </div>
             <div>
-              <label
-                htmlFor='playground-prompt'
-                className='text-xs font-semibold uppercase tracking-[0.24em] text-muted-foreground'
-              >
-                Prompt
-              </label>
+              <div className='flex items-center justify-between gap-3'>
+                <label
+                  htmlFor='playground-prompt'
+                  className='text-xs font-semibold uppercase tracking-[0.24em] text-muted-foreground'
+                >
+                  Prompt
+                </label>
+                <span className='text-[11px] text-muted-foreground'>Cmd/Ctrl + Enter to send</span>
+              </div>
               <textarea
                 id='playground-prompt'
                 rows={6}
                 value={prompt}
                 onChange={(event) => setPrompt(event.target.value)}
+                onKeyDown={(event) => {
+                  if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !loading) {
+                    event.preventDefault()
+                    void handleSubmit()
+                  }
+                }}
                 className='mt-2 w-full rounded-md border border-input bg-background px-4 py-3 text-sm text-foreground'
               />
             </div>
@@ -488,37 +682,102 @@ export default function PlaygroundClient() {
                 <p className='mt-2 text-xs text-muted-foreground'>No attachments yet.</p>
               )}
             </div>
-            <button
-              type='button'
-              onClick={handleSubmit}
-              disabled={loading}
-              className='rounded-md bg-brand-blue-500 px-6 py-3 text-sm font-semibold text-black disabled:cursor-not-allowed disabled:opacity-60'
-            >
-              {loading
-                ? 'Sending...'
-                : surface === 'mpp'
-                  ? 'Send request / inspect challenge'
-                  : 'Send request'}
-            </button>
+            <div className='flex flex-wrap items-center gap-3'>
+              <button
+                type='button'
+                onClick={handleSubmit}
+                disabled={loading}
+                className='flex-1 rounded-md bg-brand-blue-500 px-6 py-3 text-sm font-semibold text-black disabled:cursor-not-allowed disabled:opacity-60'
+              >
+                {loading
+                  ? 'Sending...'
+                  : surface === 'mpp'
+                    ? 'Send request / inspect challenge'
+                    : 'Send request'}
+              </button>
+              {loading ? (
+                <button
+                  type='button'
+                  onClick={handleStop}
+                  className='rounded-md border border-border bg-background px-4 py-3 text-sm font-semibold text-foreground'
+                >
+                  Stop
+                </button>
+              ) : null}
+            </div>
           </div>
         </div>
 
         <div className='space-y-6'>
           <div className='rounded-md border border-border bg-background p-6 text-foreground lg:p-8'>
-            <p className='text-xs font-semibold uppercase tracking-widest text-muted-foreground'>
-              Request preview
-            </p>
+            <div className='flex flex-wrap items-center justify-between gap-2'>
+              <p className='text-xs font-semibold uppercase tracking-widest text-muted-foreground'>
+                Request preview
+              </p>
+              <div className='flex items-center gap-2'>
+                <button
+                  type='button'
+                  onClick={() => void handleCopyText(requestPreview, 'json')}
+                  className='rounded-md border border-border bg-background px-2.5 py-1 text-[11px] font-semibold text-foreground'
+                >
+                  {copiedTarget === 'json' ? 'Copied JSON' : 'Copy JSON'}
+                </button>
+                <button
+                  type='button'
+                  onClick={() => void handleCopyText(curlSnippet, 'curl')}
+                  className='rounded-md border border-border bg-background px-2.5 py-1 text-[11px] font-semibold text-foreground'
+                >
+                  {copiedTarget === 'curl' ? 'Copied cURL' : 'Copy cURL'}
+                </button>
+              </div>
+            </div>
             <p className='mt-2 text-sm text-muted-foreground'>
               Target route: <span className='font-mono text-foreground'>{requestPath}</span>
             </p>
-            <pre className='mt-4 overflow-x-auto rounded-md bg-muted px-4 py-3 text-xs leading-relaxed text-foreground font-mono'>
+            <pre className='mt-4 max-h-80 overflow-auto rounded-md bg-muted px-4 py-3 text-xs leading-relaxed text-foreground font-mono'>
               <code>{requestPreview}</code>
             </pre>
           </div>
           <div className='rounded-md border border-border bg-background p-6 text-foreground lg:p-8'>
-            <p className='text-xs font-semibold uppercase tracking-widest text-muted-foreground'>
-              Response
-            </p>
+            <div className='flex flex-wrap items-center justify-between gap-2'>
+              <p className='text-xs font-semibold uppercase tracking-widest text-muted-foreground'>
+                Response
+              </p>
+              {response?.output ? (
+                <button
+                  type='button'
+                  onClick={() => void handleCopyText(response.output, 'output')}
+                  className='rounded-md border border-border bg-background px-2.5 py-1 text-[11px] font-semibold text-foreground'
+                >
+                  {copiedTarget === 'output' ? 'Copied output' : 'Copy output'}
+                </button>
+              ) : null}
+            </div>
+            {response ? (
+              <div className='mt-3 flex flex-wrap gap-2 text-[11px] font-mono text-muted-foreground'>
+                {response.status > 0 ? (
+                  <span className='rounded-md border border-border bg-muted px-2 py-0.5 text-foreground'>
+                    status {response.status}
+                  </span>
+                ) : null}
+                {response.ttftMs !== null ? (
+                  <span className='rounded-md border border-border bg-muted px-2 py-0.5'>
+                    TTFT {response.ttftMs}ms
+                  </span>
+                ) : null}
+                {response.elapsedMs !== null ? (
+                  <span className='rounded-md border border-border bg-muted px-2 py-0.5'>
+                    total {response.elapsedMs}ms
+                  </span>
+                ) : null}
+                {response.usage?.total_tokens != null ? (
+                  <span className='rounded-md border border-border bg-muted px-2 py-0.5'>
+                    tokens {response.usage.prompt_tokens ?? '?'}/
+                    {response.usage.completion_tokens ?? '?'}/{response.usage.total_tokens}
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
             {error ? <p className='mt-3 text-sm text-red-600'>{error}</p> : null}
             {response ? (
               <div className='mt-4 space-y-4 text-sm text-muted-foreground'>

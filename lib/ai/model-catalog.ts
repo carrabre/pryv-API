@@ -12,10 +12,14 @@ interface BasicModelInfo {
   devOnly: boolean
 }
 
+export type ReasoningEffort = 'none' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+
 interface ModelInfo extends BasicModelInfo {
   supportsVision: boolean
   supportsPdf: boolean
   supportsWebSearch: boolean
+  reasoningEfforts: readonly ReasoningEffort[]
+  defaultReasoningEffort: ReasoningEffort
 }
 
 export const Models = {
@@ -28,6 +32,8 @@ export const Models = {
     supportsVision: true,
     supportsPdf: true,
     supportsWebSearch: true,
+    reasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max'] as const,
+    defaultReasoningEffort: 'medium',
   },
   'gpt-6.2-sol': {
     id: 'gpt-6.2-sol',
@@ -38,6 +44,8 @@ export const Models = {
     supportsVision: true,
     supportsPdf: true,
     supportsWebSearch: true,
+    reasoningEfforts: ['none', 'low', 'medium', 'high', 'xhigh'] as const,
+    defaultReasoningEffort: 'medium',
   },
   'gpt-6.1-terra': {
     id: 'gpt-6.1-terra',
@@ -48,6 +56,8 @@ export const Models = {
     supportsVision: true,
     supportsPdf: true,
     supportsWebSearch: true,
+    reasoningEfforts: ['none', 'low', 'medium', 'high', 'xhigh'] as const,
+    defaultReasoningEffort: 'medium',
   },
   'gpt-6-luna': {
     id: 'gpt-6-luna',
@@ -58,6 +68,8 @@ export const Models = {
     supportsVision: true,
     supportsPdf: true,
     supportsWebSearch: true,
+    reasoningEfforts: ['none', 'low', 'medium', 'high', 'xhigh'] as const,
+    defaultReasoningEffort: 'medium',
   },
   'claude-fable-5-2': {
     id: 'claude-fable-5-2',
@@ -68,6 +80,8 @@ export const Models = {
     supportsVision: true,
     supportsPdf: true,
     supportsWebSearch: true,
+    reasoningEfforts: ['none', 'low', 'medium', 'high', 'xhigh', 'max'] as const,
+    defaultReasoningEffort: 'medium',
   },
   'claude-opus-5-5': {
     id: 'claude-opus-5-5',
@@ -78,6 +92,8 @@ export const Models = {
     supportsVision: true,
     supportsPdf: true,
     supportsWebSearch: true,
+    reasoningEfforts: ['none', 'low', 'medium', 'high', 'xhigh', 'max'] as const,
+    defaultReasoningEffort: 'medium',
   },
   'claude-sonnet-5-5': {
     id: 'claude-sonnet-5-5',
@@ -88,6 +104,8 @@ export const Models = {
     supportsVision: true,
     supportsPdf: true,
     supportsWebSearch: true,
+    reasoningEfforts: ['none', 'low', 'medium', 'high', 'xhigh', 'max'] as const,
+    defaultReasoningEffort: 'medium',
   },
   'claude-haiku-5-5': {
     id: 'claude-haiku-5-5',
@@ -98,6 +116,8 @@ export const Models = {
     supportsVision: true,
     supportsPdf: true,
     supportsWebSearch: true,
+    reasoningEfforts: ['none', 'low', 'medium', 'high', 'xhigh', 'max'] as const,
+    defaultReasoningEffort: 'medium',
   },
   'gemini-4-carbon': {
     id: 'gemini-4-carbon',
@@ -108,6 +128,8 @@ export const Models = {
     supportsVision: true,
     supportsPdf: true,
     supportsWebSearch: true,
+    reasoningEfforts: ['none', 'low', 'medium', 'high'] as const,
+    defaultReasoningEffort: 'medium',
   },
   'gemini-4-neon': {
     id: 'gemini-4-neon',
@@ -118,6 +140,8 @@ export const Models = {
     supportsVision: true,
     supportsPdf: true,
     supportsWebSearch: true,
+    reasoningEfforts: ['none', 'low', 'medium', 'high', 'xhigh'] as const,
+    defaultReasoningEffort: 'medium',
   },
   'gemini-4-hydrogen': {
     id: 'gemini-4-hydrogen',
@@ -128,6 +152,8 @@ export const Models = {
     supportsVision: true,
     supportsPdf: true,
     supportsWebSearch: true,
+    reasoningEfforts: ['none', 'low', 'medium', 'high', 'xhigh'] as const,
+    defaultReasoningEffort: 'medium',
   },
   'grok-4.7': {
     id: 'grok-4.7',
@@ -138,6 +164,8 @@ export const Models = {
     supportsVision: true,
     supportsPdf: true,
     supportsWebSearch: true,
+    reasoningEfforts: ['none', 'low', 'medium', 'high', 'xhigh'] as const,
+    defaultReasoningEffort: 'medium',
   },
   'grok-4.3': {
     id: 'grok-4.3',
@@ -148,6 +176,8 @@ export const Models = {
     supportsVision: true,
     supportsPdf: true,
     supportsWebSearch: true,
+    reasoningEfforts: ['none', 'low', 'medium', 'high', 'xhigh'] as const,
+    defaultReasoningEffort: 'medium',
   },
 } as const satisfies Record<string, ModelInfo>
 

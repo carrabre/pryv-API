@@ -55,6 +55,42 @@ test('an unexpected EOF leaves a paid request unresolved', async () => {
   )
 })
 
+test('captures TTFT and OpenAI stream usage metadata', async () => {
+  const raw = [
+    'data: {"choices":[{"delta":{"content":"Hello"}}]}',
+    '',
+    'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}',
+    '',
+    'data: {"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":4,"total_tokens":16}}',
+    '',
+    'data: [DONE]',
+    '',
+    '',
+  ].join('\n')
+  let latestOutput = ''
+  let latestMeta:
+    | {
+        ttftMs: number | null
+        usage: {
+          prompt_tokens?: number | null
+          completion_tokens?: number | null
+          total_tokens?: number | null
+        } | null
+      }
+    | undefined
+  await readChatStream(new Blob([raw]).stream(), (output, _raw, meta) => {
+    latestOutput = output
+    latestMeta = meta
+  })
+  assert.equal(latestOutput, 'Hello')
+  assert.ok(typeof latestMeta?.ttftMs === 'number' && latestMeta.ttftMs >= 0)
+  assert.deepEqual(latestMeta?.usage, {
+    prompt_tokens: 12,
+    completion_tokens: 4,
+    total_tokens: 16,
+  })
+})
+
 test('a TEE gateway error in a message followed by [DONE] retains output and fails the request', async () => {
   const raw = [
     'event: message',
