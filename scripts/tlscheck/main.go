@@ -12,6 +12,10 @@ import (
 	"time"
 )
 
+func isQuantumSafeCipher(suite uint16) bool {
+	return suite == tls.TLS_AES_256_GCM_SHA384 || suite == tls.TLS_CHACHA20_POLY1305_SHA256
+}
+
 func checkOrigin(origin, mode string) error {
 	u, err := url.Parse(origin)
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil ||
@@ -64,7 +68,10 @@ func checkOrigin(origin, mode string) error {
 		if state.DidResume || state.CurveID != offer.want || len(state.VerifiedChains) == 0 {
 			return fmt.Errorf("%s: expected fresh authenticated TLS 1.3 with %v, got %v", offer.name, offer.want, state.CurveID)
 		}
-		fmt.Printf("%s %s: TLS 1.3 %v (0x%04x)\n", address, offer.name, state.CurveID, uint16(state.CurveID))
+		if mode == "require" && !isQuantumSafeCipher(state.CipherSuite) {
+			return fmt.Errorf("%s: expected 256-bit TLS 1.3 cipher suite, got %s", offer.name, tls.CipherSuiteName(state.CipherSuite))
+		}
+		fmt.Printf("%s %s: TLS 1.3 %v (0x%04x) %s\n", address, offer.name, state.CurveID, uint16(state.CurveID), tls.CipherSuiteName(state.CipherSuite))
 	}
 	return nil
 }

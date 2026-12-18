@@ -8,7 +8,7 @@ import {join} from 'node:path'
 import {duplexPair} from 'node:stream'
 import {test} from 'node:test'
 import tls from 'node:tls'
-import {requestUpstream, upstreamTlsMode} from './upstream-transport'
+import {PQ_TLS13_CIPHERS, requestUpstream, upstreamTlsMode} from './upstream-transport'
 import {serviceBaseUrl} from './service-url'
 import {readChatStream} from './chat-stream'
 
@@ -22,8 +22,31 @@ test('TLS policies and URL validation fail closed', () => {
       }),
     /authority/,
   )
+  assert.throws(
+    () =>
+      requestUpstream(new URL('https://api.example'), {
+        method: 'GET',
+        headers: {':authority': 'other.example'},
+      }),
+    /authority/,
+  )
   for (const url of ['http://localhost/', 'http://api.example/', 'https://user@api.example/']) {
     assert.throws(() => requestUpstream(new URL(url), {method: 'POST', body: 'synthetic'}))
+  }
+  assert.throws(
+    () => requestUpstream(new URL('http://127.0.0.1:5000/'), {method: 'POST'}, 'require'),
+    /HTTPS upstream/,
+  )
+  const prev = process.env.NODE_TLS_REJECT_UNAUTHORIZED
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'
+  try {
+    assert.throws(
+      () => requestUpstream(new URL('https://api.example'), {method: 'GET'}),
+      /verification cannot be disabled/,
+    )
+  } finally {
+    if (prev === undefined) Reflect.deleteProperty(process.env, 'NODE_TLS_REJECT_UNAUTHORIZED')
+    else process.env.NODE_TLS_REJECT_UNAUTHORIZED = prev
   }
 })
 
@@ -99,13 +122,20 @@ test('authenticated upstream transport and MPP forwarding', {timeout: 30000}, as
   }> = []
   const sse =
     'data: {"choices":[{"delta":{"content":"hello"}}]}\r\n\r\ndata: [DONE]\n\nevent: payment-receipt\ndata: {"amount":1}\n\n'
-  const peer = (group: string, version: 'TLSv1.3' | 'TLSv1.2' = 'TLSv1.3', credentials = trusted) =>
-    createServer(
+  const negotiatedCiphers: Array<string | undefined> = []
+  const peer = (
+    group: string,
+    version: 'TLSv1.3' | 'TLSv1.2' = 'TLSv1.3',
+    credentials = trusted,
+    ciphers?: string,
+  ) => {
+    const server = createServer(
       {
         ...credentials,
         minVersion: version,
         maxVersion: version,
         ecdhCurve: group,
+        ...(ciphers ? {ciphers} : {}),
       },
       async (req, res) => {
         let body = ''
@@ -134,12 +164,18 @@ test('authenticated upstream transport and MPP forwarding', {timeout: 30000}, as
         }
       },
     )
+    server.on('secureConnection', (socket) => {
+      negotiatedCiphers.push(socket.getCipher()?.standardName)
+    })
+    return server
+  }
 
   const peers = [
     peer('X25519MLKEM768'),
     peer('X25519'),
     peer('X25519', 'TLSv1.2'),
     peer('X25519MLKEM768', 'TLSv1.3', unknown),
+    peer('X25519MLKEM768', 'TLSv1.3', trusted, 'TLS_AES_128_GCM_SHA256'),
   ]
   const ports: number[] = []
   if (process.env.PRYV_TEST_IN_MEMORY === '1') {
@@ -154,7 +190,7 @@ test('authenticated upstream transport and MPP forwarding', {timeout: 30000}, as
       return connect({...options, socket: clientWire})
     }
     t.mock.method(tls, 'connect', secureConnect)
-    ports.push(41001, 41002, 41003, 41004)
+    ports.push(41001, 41002, 41003, 41004, 41005)
   } else {
     for (const server of peers) {
       await new Promise<void>((resolve, reject) => {
@@ -171,18 +207,24 @@ test('authenticated upstream transport and MPP forwarding', {timeout: 30000}, as
     }
   }
 
-  const [hybrid, classical, oldTls, untrusted] = ports.map(
+  const [hybrid, classical, oldTls, untrusted, aes128Hybrid] = ports.map(
     (port) => new URL(`https://localhost:${port}`),
   )
   const post = {method: 'POST', body: 'synthetic prompt'} as const
   for (const mode of ['prefer', 'require'] as const) {
     assert.equal(await (await requestUpstream(hybrid, post, mode)).body.text(), sse)
+    assert.ok(
+      PQ_TLS13_CIPHERS.split(':').includes(negotiatedCiphers.at(-1) ?? ''),
+      `expected 256-bit TLS 1.3 cipher, got ${negotiatedCiphers.at(-1)}`,
+    )
   }
   assert.equal(await (await requestUpstream(classical, post, 'prefer')).body.text(), sse)
+  assert.equal(await (await requestUpstream(aes128Hybrid, post, 'prefer')).body.text(), sse)
   assert.equal(await (await requestUpstream(hybrid, post, 'require', pin)).body.text(), sse)
   const accepted = received.length
   assert.throws(() => requestUpstream(hybrid, post, 'require', ''), /Invalid upstream TLS SPKI pin/)
   assert.throws(() => requestUpstream(classical, post, 'prefer', pin), /requires hybrid TLS/)
+  await assert.rejects(requestUpstream(aes128Hybrid, post, 'require'), /handshake|cipher/i)
   await assert.rejects(requestUpstream(hybrid, post, 'require', otherPin), /public key/)
   await assert.rejects(requestUpstream(untrusted, post, 'require', otherPin), {
     code: 'DEPTH_ZERO_SELF_SIGNED_CERT',

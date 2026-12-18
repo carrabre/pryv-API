@@ -1,9 +1,11 @@
-import {createHash, X509Certificate} from 'node:crypto'
+import {constants, createHash, X509Certificate} from 'node:crypto'
 import {checkServerIdentity, createSecureContext, type PeerCertificate} from 'node:tls'
 import {isLocalHttp} from './service-url'
 import {Agent, request, type Dispatcher} from 'undici'
 
 export type UpstreamTlsMode = 'prefer' | 'require'
+export const PQ_TLS13_CIPHERS = 'TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256'
+export const COMPAT_TLS13_CIPHERS = `${PQ_TLS13_CIPHERS}:TLS_AES_128_GCM_SHA256`
 
 export function upstreamTlsMode(value = process.env.PRYV_TLS_MODE): UpstreamTlsMode {
   if (value === undefined || value === 'prefer') return 'prefer'
@@ -16,6 +18,8 @@ function tlsOptions(mode: UpstreamTlsMode) {
     minVersion: 'TLSv1.3' as const,
     maxVersion: 'TLSv1.3' as const,
     ecdhCurve: mode === 'require' ? 'X25519MLKEM768' : 'X25519MLKEM768:X25519:P-256:P-384',
+    ciphers: mode === 'require' ? PQ_TLS13_CIPHERS : COMPAT_TLS13_CIPHERS,
+    secureOptions: constants.SSL_OP_NO_TICKET | constants.SSL_OP_NO_COMPRESSION,
   }
 }
 
@@ -71,6 +75,9 @@ export function requestUpstream(
   mode: UpstreamTlsMode = 'require',
   pin?: string,
 ) {
+  if (process.env.NODE_TLS_REJECT_UNAUTHORIZED === '0') {
+    throw new Error('TLS certificate verification cannot be disabled')
+  }
   if (mode !== 'prefer' && mode !== 'require') throw new Error('Invalid TLS mode')
   if (pin !== undefined && mode !== 'require') throw new Error('TLS pinning requires hybrid TLS')
   const localDevelopment = mode === 'prefer' && isLocalHttp(url)
