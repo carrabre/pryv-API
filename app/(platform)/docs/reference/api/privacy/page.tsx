@@ -70,12 +70,12 @@ const piiConfigFields = [
 ]
 
 const missedItems = [
-  'Text: plan with about one value in four or five staying visible. In 286 informal prompts that a reviewer wrote by hand in 21 languages, 456 of 584 values (78%) were hidden, and 95 prompts still showed part of a value. Tidier synthetic prompts give better figures (93.8% of 724 values in 501 prompts).',
-  'Often missed: single first names and cities, names in lower case, plain user names, names inside file names, numbers written as words, and details that identify someone only through their meaning.',
+  'Text: plan with about one value in 30 staying visible. In 170 informal prompts in 23 languages that were written after the detector was finished, 382 of 395 values (96.7%) were hidden, and 11 prompts still showed part of a value. A server without the local text models hides far less: 278 (70.4%). textDetector in the capabilities names what a server uses.',
+  'Often missed: staff numbers and other codes of one organization, dates without a year, names that are also ordinary words, names inside file names, and details that identify someone only through their meaning.',
   'Pictures and PDFs: 11 of 263 values (4.2%) in 39 synthetic pictures stayed readable. Only English text is read, so names in other scripts stay visible. Handwriting and faint text can too.',
   'Faces: small, masked or turned-away faces can be missed. PDF417, Aztec and Data Matrix codes stay scannable.',
   'Tables: 6 of 1,111 private cells in 13 synthetic tables stayed visible.',
-  'Too much is hidden as well: 6 of 123 harmless prompts were changed.',
+  'Too much is hidden as well: 8 of 80 harmless prompts were changed, mostly a place or a nationality.',
 ]
 
 const redactNotes = [
