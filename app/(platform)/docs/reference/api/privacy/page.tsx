@@ -72,7 +72,7 @@ const piiConfigFields = [
 const missedItems = [
   'Text: plan with about one value in 30 staying visible. In 170 informal prompts in 23 languages that were written after the detector was finished, 382 of 395 values (96.7%) were hidden, and 11 prompts still showed part of a value. A server without the local text models hides far less: 278 (70.4%). textDetector in the capabilities names what a server uses.',
   'Often missed: staff numbers and other codes of one organization, dates without a year, names that are also ordinary words, names inside file names, and details that identify someone only through their meaning.',
-  'Pictures and PDFs: 11 of 263 values (4.2%) in 39 synthetic pictures stayed readable. Only English text is read, so names in other scripts stay visible. Handwriting and faint text can too.',
+  'Pictures and PDFs: on 29 synthetic letters, forms, invoices and chats in 15 languages, 217 of 219 values (99.1%) were covered. Only Latin script is read, so names in other scripts stay visible. Handwriting and faint text can too.',
   'Faces: small, masked or turned-away faces can be missed. PDF417, Aztec and Data Matrix codes stay scannable.',
   'Tables: 6 of 1,111 private cells in 13 synthetic tables stayed visible.',
   'Too much is hidden as well: 8 of 80 harmless prompts were changed, mostly a place or a nationality.',
