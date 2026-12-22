@@ -10,7 +10,7 @@ test('bearer preview and MPP challenge use their configured upstreams', async ({
     await page.goto(`${baseURL}/playground`)
     await page.getByLabel('API key', {exact: true}).fill('synthetic-test-key')
     await page.getByLabel('Prompt', {exact: true}).fill('user@example.test')
-    await page.getByRole('button', {name: 'Request billed preview', exact: true}).click()
+    await page.getByRole('button', {name: 'Request billed preview ($0.05)', exact: true}).click()
     await expect(page.getByText('[EMAIL_ADDRESS]', {exact: true})).toBeVisible()
 
     const approve = page.getByRole('button', {name: 'Approve preview and send chat'})

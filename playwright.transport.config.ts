@@ -7,6 +7,8 @@ const baseURL = 'http://localhost:1184'
 export default defineConfig({
   testDir: './tests/transport',
   timeout: 120_000,
+  // The fixture runs `next dev`, which compiles each page and route at its first request.
+  expect: {timeout: 30_000},
   workers: 1,
   use: {baseURL},
   projects: [
