@@ -5,12 +5,12 @@
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/imbueworld/pryv-API.git"
+    "url": "git+https://github.com/carrabre/pryv-API.git"
   },
   "bugs": {
-    "url": "https://github.com/imbueworld/pryv-API/issues"
+    "url": "https://github.com/carrabre/pryv-API/issues"
   },
-  "homepage": "https://github.com/imbueworld/pryv-API#readme",
+  "homepage": "https://github.com/carrabre/pryv-API#readme",
   "engines": {
     "node": ">=24.5.0"
   },
@@ -34,7 +34,7 @@
     "db:check": "drizzle-kit check",
     "db:up": "drizzle-kit up",
     "test": "pnpm test:unit",
-    "test:unit": "node --import tsx --test lib/ai/models.node.test.ts lib/platform/*.node.test.ts",
+    "test:unit": "node --import tsx --test lib/ai/models.node.test.ts lib/auth/*.node.test.ts lib/platform/*.node.test.ts",
     "test:e2e": "AUTH_SECRET=playwright-local-placeholder-secret-32bytes AUTH_ORIGIN=http://localhost:1147 NEXT_PUBLIC_PLATFORM_URL=http://localhost:1147 NEXT_PUBLIC_API_BASE_URL= NEXT_PUBLIC_TEE_ENCLAVE_URL= PRIVATE_API_BASE_URL= PRIVATE_MPP_API_BASE_URL= PRIVATE_TEE_ENCLAVE_URL= NEXT_PUBLIC_MCP_URL=https://mcp.example.com/mcp NEXT_PUBLIC_THIRDWEB_CLIENT_ID=example-client-id THIRDWEB_SECRET_KEY= NEXT_PUBLIC_ENABLE_ANALYTICS=0 PLAYWRIGHT=True PORT=1147 playwright test",
     "test:tee": "node --require tsx/cjs --test tests/local-tee/integration.test.cjs",
     "test:transport": "playwright test --config playwright.transport.config.ts",

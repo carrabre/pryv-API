@@ -7,17 +7,13 @@ not supported.
 
 ## Reporting a vulnerability
 
-Do not open a public issue for a suspected vulnerability. Use GitHub's private vulnerability
-reporting flow:
-
-https://github.com/imbueworld/pryv-API/security/advisories/new
+Do not open a public issue for a suspected vulnerability. Email privacy@pryv.ai, the address that
+Pryv's terms of use give for security reports, and put "Security" in the subject. If this repository's
+**Security** tab offers "Report a vulnerability", you can use that form instead.
 
 Include the affected route or component, reproduction steps, impact, and any suggested mitigation.
 Remove secrets and personal data from the report. Maintainers will coordinate disclosure after a
 fix is available.
-
-If private vulnerability reporting is not yet enabled, contact the repository owner privately and
-ask them to enable it before sharing technical details.
 
 ## Credential exposure
 

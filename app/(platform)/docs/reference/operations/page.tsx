@@ -17,26 +17,65 @@ const rateLimitSnippet = `export function parseRetryAfterSeconds(res: Response):
 }`
 
 const errorCodes = [
-  {code: '401', detail: 'missing_api_key, invalid_api_key, inactive_api_key, missing_wallet_auth.'},
   {
-    code: '403',
-    detail: 'Wallet auth failures such as ACTION_MISMATCH, NONCE_REPLAY, SIGNATURE_INVALID.',
+    code: '400',
+    detail:
+      'invalid_model, invalid_params, UNSUPPORTED_PII_ENTITY (details.unsupported lists the names), INVALID_REDACTION_THRESHOLD, INVALID_PDF_REDACTION_CONFIG, UNSUPPORTED_IMAGE_TYPE, TOO_MANY_IMAGES, TOO_MANY_PDFS, PDF_TOO_MANY_PAGES. A body that is not JSON returns invalid_model.',
+  },
+  {
+    code: '401',
+    detail:
+      'missing_api_key, invalid_api_key, inactive_api_key (revoked), api_key_expired, missing_wallet_auth.',
   },
   {code: '402', detail: 'insufficient_credits - prompt user to add credits.'},
-  {code: '429', detail: 'rate_limit_exceeded_rpm or rate_limit_exceeded_tpm. Respect Retry-After.'},
-  {code: '400', detail: 'invalid_model, invalid_params, validation errors.'},
-  {code: '500', detail: 'internal_error or billing_error.'},
+  {
+    code: '403',
+    detail:
+      'model_not_allowed, WALLET_AUTH_REQUIRED (an API key outside /v1/*), and the wallet codes below.',
+  },
+  {
+    code: '409',
+    detail: 'preview_required: the preview receipt is missing, expired or for another request.',
+  },
+  {
+    code: '413',
+    detail: 'IMAGE_TOO_LARGE, PDF_TOO_LARGE, PDFS_TOO_LARGE, CSV_TOO_LARGE, REQUEST_TOO_LARGE.',
+  },
+  {
+    code: '429',
+    detail:
+      'rate_limit_exceeded_rpm or rate_limit_exceeded_tpm: respect Retry-After. daily_spend_limit_exceeded: no Retry-After, wait for 00:00 UTC or use a key with a higher cap. rate_limited: too many unknown keys.',
+  },
+  {
+    code: '500',
+    detail:
+      'internal_error, billing_error, or a failed redaction such as PII_TEXT_REDACTION_FAILED, IMAGE_REDACTION_FAILED or PDF_REDACTION_FAILED. After a failed redaction nothing was sent to a provider and nothing was charged.',
+  },
+  {
+    code: '502',
+    detail:
+      'upstream_error: the model provider failed. details.providerStatus has its status code, if any. The input was charged, so ask before you retry.',
+  },
+  {
+    code: '503',
+    detail:
+      'PII_REDACTION_TIMEOUT, IMAGE_REDACTION_TIMEOUT, PDF_REDACTION_TIMEOUT, storage_unavailable, SERVER_BUSY. Nothing was sent to a provider. Retry with backoff.',
+  },
 ]
 
 const walletErrorCodes = [
   'ACTION_MISMATCH',
   'KEY_ID_MISMATCH',
+  'INVALID_MESSAGE',
+  'INVALID_NONCE',
   'MISSING_NONCE_OR_TS',
   'INVALID_TS',
   'TS_EXPIRED',
   'NONCE_REPLAY',
   'SIGNATURE_INVALID',
-  'SIGNATURE_VERIFY_ERROR',
+  'RATE_LIMITED (429)',
+  'NONCE_STORE_UNAVAILABLE (503)',
+  'SIGNATURE_VERIFY_ERROR (503)',
 ]
 
 const rateLimitHeaders = [
@@ -53,7 +92,8 @@ const securityNotes = [
   'API key is shown once and cannot be recovered.',
   'Never commit keys; avoid localStorage by default.',
   'Frontend never asserts entitlement; backend is source of truth.',
-  'Prefer POST for wallet-auth to reduce URL leakage in logs.',
+  'API keys work on /v1/* only. Whoever has a key can spend your credits, so treat it like a password.',
+  'Key list, balance and ledger accept only GET, with the wallet signature in the URL. A signature works once, but keep these URLs out of logs.',
 ]
 
 const cachingNotes = [
@@ -64,17 +104,7 @@ const cachingNotes = [
 const retryNotes = [
   'Retry idempotent GETs with exponential backoff.',
   'Do not auto-retry key creation or checkout creation without user action.',
-]
-
-const telemetryEvents = [
-  'api_keys_viewed',
-  'api_key_created',
-  'api_key_revoked',
-  'billing_checkout_started',
-  'billing_checkout_completed',
-  'credits_balance_viewed',
-  'insufficient_credits_error_shown',
-  'rate_limit_error_shown',
+  'Do not auto-retry a 502 or a broken stream: each attempt is charged.',
 ]
 
 export default function OperationsReferencePage() {
@@ -96,7 +126,7 @@ export default function OperationsReferencePage() {
         <h1 className='mt-3 d-page-title'>Errors, limits, retries, and security notes.</h1>
         <p className='d-lead'>
           Use this page for production handling around auth failures, insufficient credits, rate
-          limits, key safety, and telemetry.
+          limits, and key safety.
         </p>
       </header>
 
@@ -113,11 +143,17 @@ export default function OperationsReferencePage() {
             ))}
           </div>
           <div className='mt-6 rounded-md border border-border bg-background px-4 py-3'>
-            <p className='d-kicker'>Error envelope</p>
+            <p className='d-kicker'>Error envelope of /v1/*</p>
             <pre className='mt-2 overflow-x-auto text-xs text-foreground font-mono'>
               <code>{errorEnvelopeSnippet}</code>
             </pre>
           </div>
+          <p className='mt-4 text-xs text-muted-foreground'>
+            Key and billing routes and size limits also answer with{' '}
+            <span className='d-mono'>{'{"error": "text", "code": "..."}'}</span>, sometimes without
+            a code. Unknown paths answer with HTML. A stream that has started keeps status 200: the
+            error object arrives as a data: event, then [DONE].
+          </p>
           <p className='mt-4 text-xs text-muted-foreground'>
             Wallet error codes: {walletErrorCodes.join(', ')}.
           </p>
@@ -125,7 +161,9 @@ export default function OperationsReferencePage() {
         <div className='d-panel-lg'>
           <p className='d-kicker'>Rate limits</p>
           <p className='d-muted-sm'>
-            Public API responses include rate limit headers and Retry-After on 429.
+            Successful /v1/* responses and rate-limit errors include these headers, and rate-limit
+            errors also Retry-After. Browsers hide them from pages on another origin, so read them
+            on a server.
           </p>
           <div className='mt-4 d-inline-note'>
             <ul className='space-y-1'>
@@ -140,7 +178,7 @@ export default function OperationsReferencePage() {
         </div>
       </section>
 
-      <section className='doc-third-section'>
+      <section className='d-even-section'>
         <div className='d-panel'>
           <p className='d-kicker'>Security</p>
           <BulletList items={securityNotes} />
@@ -154,16 +192,6 @@ export default function OperationsReferencePage() {
           />
           <p className='mt-4 text-sm text-muted-foreground'>Retries</p>
           <BulletList items={retryNotes} className='mt-2 space-y-2 text-sm text-muted-foreground' />
-        </div>
-        <div className='d-panel'>
-          <p className='d-kicker'>Telemetry events</p>
-          <ul className='mt-4 space-y-2 text-sm text-muted-foreground'>
-            {telemetryEvents.map((event) => (
-              <li key={event} className='doc-code-chip'>
-                {event}
-              </li>
-            ))}
-          </ul>
         </div>
       </section>
     </div>

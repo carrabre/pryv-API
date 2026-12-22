@@ -2,7 +2,7 @@ import {serviceBaseUrl} from './service-url'
 import type {Account} from 'thirdweb/wallets'
 
 export type ApiError = {
-  error: {message: string; type?: string; code?: string; details?: unknown}
+  error: {message?: string; type?: string; code?: string; details?: unknown}
 }
 
 export type WalletAction =
@@ -41,7 +41,9 @@ export async function fetchJson<T>(baseUrl: string, path: string, init?: Request
   }
 
   if (!res.ok) {
-    const apiErr = body as ApiError | null
+    let apiErr = body as ApiError | null
+    // Management routes answer {"error": "text"} instead of the envelope.
+    if (typeof apiErr?.error === 'string') apiErr = {error: {message: apiErr.error}}
     const msg = apiErr?.error?.message || `Request failed: ${res.status}`
     const err = new Error(msg)
     ;(err as any).status = res.status

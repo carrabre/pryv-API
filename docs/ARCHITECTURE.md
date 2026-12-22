@@ -10,7 +10,7 @@ Browser
   |
   v
 Next.js application
-  |-- public documentation and model pages
+  |-- documentation and model pages (wallet sign-in needed)
   |-- wallet-authenticated management UI
   |-- server-side API proxy ----------> configured API service
   `-- server-side MPP proxy ----------> configured MPP service
@@ -27,8 +27,8 @@ Thirdweb verifies the wallet payload. The application issues a signed, HTTP-only
 using `AUTH_SECRET`. `AUTH_ORIGIN` defines the trusted origin used for sign-in verification.
 Cookies are host-only unless an explicit `AUTH_COOKIE_DOMAIN` passes hostname validation.
 
-Legacy database-backed authentication code remains for migration compatibility. Deployers that do
-not use it should leave `POSTGRES_URL` unset and should not expose its routes.
+The code of a former email sign-in with a database is still in the repository, but no route offers it.
+Leave `POSTGRES_URL` unset. Sessions of that time are only exchanged for a one-hour cookie.
 
 ## Data flow
 
@@ -43,5 +43,6 @@ system browser, so it does not copy cookies, OAuth results, or tokens into the n
 
 ## Optional integrations
 
-Stripe, World App, and analytics are optional. Analytics is disabled by default. Each integration
-introduces a separate data processor and must be reviewed before it is enabled.
+World App sign-in and analytics are optional and off by default. Each integration introduces a separate
+data processor and must be reviewed before it is enabled. Credits are paid on Stripe's checkout page, which
+the backend opens. Thirdweb, which provides wallet sign-in, receives the wallet address at every sign-in.

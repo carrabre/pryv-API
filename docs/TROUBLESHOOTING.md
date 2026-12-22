@@ -1,6 +1,6 @@
 # Troubleshooting
 
-## Public pages do not start
+## Pages do not start
 
 Confirm Node.js 24 LTS (24.5 or newer) is active, enable Corepack, and reinstall from the lockfile:
 
@@ -17,11 +17,14 @@ files to work around a type or build error.
 
 Confirm `AUTH_SECRET` contains at least 32 random bytes, `AUTH_ORIGIN` exactly matches the browser
 origin, and the public Thirdweb identifier and server-only verification secret belong to the same
-non-production application. Keep cookies host-only while debugging.
+non-production application. In production, redirects to `https://localhost:1147` mean that `AUTH_ORIGIN`
+is missing. Keep cookies host-only while debugging.
 
 ## Dashboard requests fail
 
-Public documentation can render without a backend. Authenticated pages need explicit API upstreams.
+Documentation pages need a wallet sign-in but no backend. Dashboard pages also need explicit API
+upstreams. A `403` from `AirTunes` means that a setting names port 5000, where AirPlay listens on a Mac: start
+the backend on port 5001 and use `http://127.0.0.1:5001`.
 Use browser network tools to identify the failing same-origin route, then inspect sanitized server
 logs. Do not paste raw authorization headers, cookies, wallet signatures, or request bodies into an
 issue.

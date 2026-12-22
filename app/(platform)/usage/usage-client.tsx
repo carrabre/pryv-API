@@ -31,18 +31,25 @@ function UsageContent() {
 
   const canUseApi = Boolean(apiBaseUrl)
   const yearMonth = useMemo(() => new Date().toISOString().slice(0, 7), [])
+  // Early in a month the last seven days reach into the previous month's ledger.
+  const ledgerMonths = useMemo(() => {
+    const firstDay = new Date()
+    firstDay.setHours(0, 0, 0, 0)
+    firstDay.setDate(firstDay.getDate() - 6)
+    return [...new Set([firstDay.toISOString().slice(0, 7), yearMonth])]
+  }, [yearMonth])
 
   const refreshAll = useCallback(async () => {
     if (!account || !canUseApi) return
     setLoading(true)
     try {
-      const [balance, ledger, keyList] = await Promise.all([
+      const [balance, keyList, ...ledgers] = await Promise.all([
         getCreditsBalance(apiBaseUrl, account),
-        getLedger(apiBaseUrl, account, yearMonth),
         listApiKeys(apiBaseUrl, account),
+        ...ledgerMonths.map((month) => getLedger(apiBaseUrl, account, month)),
       ])
       setBalanceMicrousd(balance.balanceMicrousd)
-      setLedgerEntries(ledger.entries ?? [])
+      setLedgerEntries(ledgers.flatMap((ledger) => ledger.entries ?? []))
       setKeys(keyList.keys ?? [])
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to load usage data.'
@@ -50,7 +57,7 @@ function UsageContent() {
     } finally {
       setLoading(false)
     }
-  }, [account, apiBaseUrl, canUseApi, yearMonth])
+  }, [account, apiBaseUrl, canUseApi, ledgerMonths])
 
   useEffect(() => {
     if (!account || !canUseApi) return
@@ -181,9 +188,9 @@ function UsageContent() {
           },
           {
             label: 'Rate limits',
-            value: activeLimits.hasActiveKeys ? `${activeLimits.rpm ?? 'Unlimited'} RPM` : '--',
+            value: activeLimits.hasActiveKeys ? `${activeLimits.rpm ?? 60} RPM` : '--',
             note: activeLimits.hasActiveKeys
-              ? `${activeLimits.tpm ?? 'Unlimited'} TPM`
+              ? `${activeLimits.tpm ?? 100_000} TPM`
               : 'No active keys',
           },
         ].map((stat) => (
@@ -239,7 +246,7 @@ function UsageContent() {
             <h2 className='mt-2 text-2xl font-semibold text-foreground'>Request IDs and models</h2>
           </div>
           <div className='rounded-md border border-border bg-background px-4 py-2 text-xs font-semibold text-foreground'>
-            {yearMonth}
+            {ledgerMonths.join(' and ')}
           </div>
         </div>
         <div className='mt-6 space-y-3 text-sm text-muted-foreground'>

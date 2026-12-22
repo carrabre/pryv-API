@@ -1,6 +1,6 @@
 'use client'
 
-import {useCallback, useEffect, useMemo, useRef, useState} from 'react'
+import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react'
 import {PageHeader} from '@/components/platform/page-header'
 import {toast} from '@/components/toast-store'
 import {
@@ -13,7 +13,10 @@ import {
   type ReasoningEffort,
 } from '@/lib/ai/models'
 import {readChatStream, type ChatStreamUsage} from '@/lib/platform/chat-stream'
+import {reviewPreview} from '@/lib/platform/playground-review'
 import {getApiBaseUrl} from '@/lib/platform/api-client'
+import type {defaultPiiEntities} from '@/lib/platform/pii-entities'
+import {PREVIEW_FEE} from '@/lib/platform/pricing'
 
 type PlaygroundResponse = {
   output: string
@@ -33,7 +36,6 @@ type UploadedAsset = {
   name: string
   contentType: string
   dataUrl: string
-  kind: 'image' | 'video'
 }
 
 const providerOrder: readonly ModelProvider[] = ['openai', 'anthropic', 'google', 'xai']
@@ -63,47 +65,40 @@ const reasoningLabels: Record<ReasoningEffort, string> = {
   max: 'Max',
 }
 
-const piiEntityOptions = [
-  'EMAIL_ADDRESS',
-  'PHONE_NUMBER',
-  'PERSON',
-  'ADDRESS',
-  'US_SSN',
-  'US_ITIN',
-  'US_PASSPORT',
-  'US_DRIVER_LICENSE',
-  'CREDIT_CARD',
-  'CREDIT_CARD_LAST4',
-  'US_BANK_NUMBER',
-  'US_EIN',
-  'IBAN_CODE',
-  'CRYPTO',
-  'IP_ADDRESS',
-  'DATE_TIME',
-  'DATE',
-  'URL',
-] as const
+type PiiEntity = (typeof defaultPiiEntities)[number]
 
-const piiEntityLabels: Record<(typeof piiEntityOptions)[number], string> = {
+const piiEntityLabels: Record<PiiEntity, string> = {
   EMAIL_ADDRESS: 'Email',
   PHONE_NUMBER: 'Phone',
   PERSON: 'Person',
   ADDRESS: 'Address',
+  LOCATION: 'Location',
+  SECRET: 'Passwords & keys',
+  USERNAME: 'Username',
   US_SSN: 'SSN',
   US_ITIN: 'ITIN',
   US_PASSPORT: 'Passport',
   US_DRIVER_LICENSE: 'Driver License',
+  UK_NHS: 'UK NHS',
+  UK_NINO: 'UK NINO',
+  NATIONAL_ID: 'National ID',
+  MEDICAL_LICENSE: 'Medical License',
+  VEHICLE_PLATE: 'License Plate',
   CREDIT_CARD: 'Credit Card',
   CREDIT_CARD_LAST4: 'Card Last 4',
   US_BANK_NUMBER: 'US Bank',
   US_EIN: 'EIN',
   IBAN_CODE: 'IBAN',
+  RECEIPT_NUMBER: 'Receipt Number',
   CRYPTO: 'Crypto',
   IP_ADDRESS: 'IP Address',
+  MAC_ADDRESS: 'MAC Address',
+  NRP: 'Nationality, Religion, Politics',
   DATE_TIME: 'Date/Time',
   DATE: 'Date',
   URL: 'URL',
 }
+const piiEntityOptions = Object.keys(piiEntityLabels) as PiiEntity[]
 
 function formatJson(value: unknown) {
   try {
@@ -142,11 +137,10 @@ export default function PlaygroundClient() {
   const [reasoning, setReasoning] = useState<ReasoningSelection>('default')
   const [prompt, setPrompt] = useState('Hello from the Pryv API Playground.')
   const [stream, setStream] = useState(true)
-  const [endpoint, setEndpoint] = useState<EndpointMode>('chat')
-  const [piiEntities, setPiiEntities] = useState<Array<(typeof piiEntityOptions)[number]>>([
-    'EMAIL_ADDRESS',
-    'PHONE_NUMBER',
-  ])
+  const [review, setReview] = useState<ReturnType<typeof reviewPreview>>(null)
+  const [loadedImages, setLoadedImages] = useState(new Set<number>())
+  const [reading, setReading] = useState(false)
+  const [piiEntities, setPiiEntities] = useState<PiiEntity[]>([])
   const [assets, setAssets] = useState<UploadedAsset[]>([])
   const [loading, setLoading] = useState(false)
   const [response, setResponse] = useState<PlaygroundResponse | null>(null)
@@ -180,60 +174,55 @@ export default function PlaygroundClient() {
   const messageContent = useMemo(() => {
     if (!assets.length) return prompt
     const parts: Array<
-      | {type: 'text'; text: string}
-      | {type: 'image_url'; image_url: {url: string; detail?: string}}
-      | {type: 'video_url'; video_url: {url: string}}
+      {type: 'text'; text: string} | {type: 'image_url'; image_url: {url: string; detail?: string}}
     > = [{type: 'text', text: prompt}]
 
     assets.forEach((asset) => {
-      if (asset.kind === 'image') {
-        parts.push({type: 'image_url', image_url: {url: asset.dataUrl, detail: 'auto'}})
-      } else {
-        parts.push({type: 'video_url', video_url: {url: asset.dataUrl}})
-      }
+      parts.push({type: 'image_url', image_url: {url: asset.dataUrl, detail: 'auto'}})
     })
 
     return parts
   }, [assets, prompt])
 
-  const requestBody = useMemo(() => {
-    if (endpoint === 'preview') {
-      return {
-        model,
-        messages: [{role: 'user', content: messageContent}],
-        ...(piiEntities.length ? {piiEntities} : {}),
-      }
-    }
-    const streamEnabled = surface === 'mpp' ? true : stream
-    return {
+  const requestBody = useMemo(
+    () => ({
       model,
       messages: [{role: 'user', content: messageContent}],
-      stream: streamEnabled,
-      ...(surface === 'bearer' && streamEnabled ? {stream_options: {include_usage: true}} : {}),
       ...(effectiveReasoning !== 'default' ? {reasoning: {effort: effectiveReasoning}} : {}),
       ...(piiEntities.length ? {piiEntities} : {}),
-    }
-  }, [effectiveReasoning, endpoint, messageContent, model, piiEntities, stream, surface])
+    }),
+    [effectiveReasoning, messageContent, model, piiEntities],
+  )
 
+  const draft = useMemo(
+    () => ({body: requestBody, apiKey, apiBaseUrl, surface, stream}),
+    [requestBody, apiKey, apiBaseUrl, surface, stream],
+  )
+  useLayoutEffect(() => {
+    abortControllerRef.current?.abort()
+    abortControllerRef.current = null
+    setLoading(false)
+    setResponse(null)
+    setReview(null)
+    setError(null)
+  }, [draft, reading])
+  useEffect(() => {
+    if (!review) return
+    const timer = setTimeout(
+      () => {
+        setReview(null)
+        setError('Preview expired. Review a fresh preview before sending.')
+      },
+      Math.max(0, review.expiresAt - Date.now()),
+    )
+    return () => clearTimeout(timer)
+  }, [review])
   const requestPreview = useMemo(() => formatJson(requestBody), [requestBody])
-
-  const requestPath = useMemo(() => {
-    if (surface === 'mpp') {
-      return endpoint === 'preview' ? '/mpp/v1/pii/preview' : '/mpp/v1/chat/completions'
-    }
-    return endpoint === 'preview' ? '/v1/pii/preview' : '/v1/chat/completions'
-  }, [endpoint, surface])
-
-  const requestUrl = useMemo(() => {
-    if (surface === 'mpp') {
-      return `/api/playground/mpp${requestPath.slice('/mpp'.length)}`
-    }
-    return `${apiBaseUrl}${requestPath}`
-  }, [apiBaseUrl, requestPath, surface])
+  const requestPath = surface === 'mpp' ? '/mpp/v1/pii/preview' : '/v1/pii/preview'
 
   const curlSnippet = useMemo(() => {
     const base = apiBaseUrl || 'https://api.pryv.ai'
-    const fullUrl = surface === 'mpp' ? `${base}${requestPath}` : `${base}${requestPath}`
+    const fullUrl = `${base}${requestPath}`
     const headers = [
       '-H "Content-Type: application/json"',
       surface === 'bearer' ? '-H "Authorization: Bearer $PRYV_API_KEY"' : null,
@@ -252,7 +241,7 @@ export default function PlaygroundClient() {
     }
   }, [])
 
-  const togglePiiEntity = useCallback((entity: (typeof piiEntityOptions)[number]) => {
+  const togglePiiEntity = useCallback((entity: PiiEntity) => {
     setPiiEntities((current) =>
       current.includes(entity) ? current.filter((item) => item !== entity) : [...current, entity],
     )
@@ -262,26 +251,36 @@ export default function PlaygroundClient() {
     const files = Array.from(event.target.files ?? [])
     if (!files.length) return
 
+    if (files.some((file) => !file.type.startsWith('image/'))) {
+      event.target.value = ''
+      toast({
+        type: 'error',
+        description: 'Only image uploads are supported. Video redaction is unavailable.',
+      })
+      return
+    }
+
+    const input = event.currentTarget
+    setReading(true)
     try {
       const uploaded = await Promise.all(
         files.map(async (file) => {
           const dataUrl = await toDataUrl(file)
-          const contentType = file.type || 'application/octet-stream'
-          const kind = contentType.startsWith('video') ? 'video' : 'image'
           return {
             id: `${file.name}-${file.size}-${file.lastModified}`,
             name: file.name,
-            contentType,
+            contentType: file.type,
             dataUrl,
-            kind,
           } satisfies UploadedAsset
         }),
       )
       setAssets((prev) => [...prev, ...uploaded])
-      event.target.value = ''
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to upload file.'
       toast({type: 'error', description: message})
+    } finally {
+      input.value = ''
+      setReading(false)
     }
   }, [])
 
@@ -295,134 +294,195 @@ export default function PlaygroundClient() {
     setLoading(false)
   }, [])
 
-  const handleSubmit = useCallback(async () => {
-    if (surface === 'bearer' && !canUseBearerApi) {
-      toast({type: 'error', description: 'Missing NEXT_PUBLIC_API_BASE_URL.'})
-      return
-    }
-    if (surface === 'bearer' && !apiKey.trim()) {
-      toast({type: 'error', description: 'Add an API key to send a request.'})
-      return
-    }
-    if (!model.trim()) {
-      toast({type: 'error', description: 'Model is required.'})
-      return
-    }
-    if (!prompt.trim()) {
-      toast({type: 'error', description: 'Prompt is required.'})
-      return
-    }
-
-    abortControllerRef.current?.abort()
-    const controller = new AbortController()
-    abortControllerRef.current = controller
-    const startedAt = performance.now()
-
-    setLoading(true)
-    setError(null)
-    setResponse(null)
-
-    try {
-      const res = await fetch(requestUrl, {
-        redirect: 'error',
-        signal: controller.signal,
-        method: 'POST',
-        headers: {
-          ...(surface === 'bearer' ? {Authorization: `Bearer ${apiKey.trim()}`} : {}),
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(requestBody),
-      })
-
-      if (!res.ok) {
-        const text = await res.text()
-        const message = text ? text : `Request failed: ${res.status}`
-        setError(message)
-        const challenge = res.status === 402 ? res.headers.get('WWW-Authenticate') : null
-        const raw = challenge ? `WWW-Authenticate: ${challenge}\n\n${message}` : message
-        setResponse({
-          output: '',
-          raw,
-          status: res.status,
-          elapsedMs: Math.round(performance.now() - startedAt),
-          ttftMs: null,
-          usage: null,
-        })
+  const handleSubmit = useCallback(
+    async (endpoint: EndpointMode) => {
+      if (abortControllerRef.current || reading) return
+      if (surface === 'bearer' && !canUseBearerApi) {
+        toast({type: 'error', description: 'Missing NEXT_PUBLIC_API_BASE_URL.'})
+        return
+      }
+      if (surface === 'bearer' && !apiKey.trim()) {
+        toast({type: 'error', description: 'Add an API key to send a request.'})
+        return
+      }
+      if (!model.trim()) {
+        toast({type: 'error', description: 'Model is required.'})
+        return
+      }
+      if (!prompt.trim()) {
+        toast({type: 'error', description: 'Prompt is required.'})
         return
       }
 
-      if (endpoint === 'chat' && (surface === 'mpp' || stream)) {
-        if (!res.body) {
-          throw new Error('Streaming response was empty.')
-        }
+      if (endpoint === 'chat' && review && loadedImages.size !== review.images.length) return
+      const previewReceipt = endpoint === 'chat' ? review?.consume(draft) : null
+      if (endpoint === 'chat' && !previewReceipt) {
+        setReview(null)
+        setError('Preview unavailable or expired. Review a fresh preview before sending.')
+        return
+      }
+      const base = surface === 'mpp' ? '/api/playground/mpp' : apiBaseUrl
+      const requestUrl =
+        base + (endpoint === 'preview' ? '/v1/pii/preview' : '/v1/chat/completions')
+      const body =
+        endpoint === 'preview'
+          ? requestBody
+          : {
+              ...requestBody,
+              previewReceipt,
+              stream: surface === 'mpp' || stream,
+              ...(surface === 'bearer' && stream ? {stream_options: {include_usage: true}} : {}),
+            }
+      setReview(null)
+      const controller = new AbortController()
+      abortControllerRef.current = controller
+      const startedAt = performance.now()
 
-        await readChatStream(res.body, (output, raw, meta) => {
+      setLoading(true)
+      setError(null)
+      setResponse(null)
+
+      try {
+        const res = await fetch(requestUrl, {
+          redirect: 'error',
+          cache: 'no-store',
+          credentials: surface === 'bearer' ? 'omit' : 'same-origin',
+          referrerPolicy: 'no-referrer',
+          signal: controller.signal,
+          method: 'POST',
+          headers: {
+            ...(surface === 'bearer' ? {Authorization: `Bearer ${apiKey.trim()}`} : {}),
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(body),
+        })
+
+        if (!res.ok) {
+          const failure = await res.json().catch(() => null)
+          if (controller.signal.aborted) return
+          // Only the code. It is a fixed identifier, while messages can repeat parts of the request.
+          const code = String(failure?.error?.code ?? failure?.code ?? '')
+          const message =
+            res.status === 409
+              ? 'Request rejected. Review a fresh preview before sending.'
+              : `Request failed: ${res.status}${/^\w{1,64}$/.test(code) ? ` ${code}` : ''}`
+          setError(message)
+          const challenge = res.status === 402 ? res.headers.get('WWW-Authenticate') : null
+          const raw = challenge ? `WWW-Authenticate: ${challenge}\n\n${message}` : message
           setResponse({
-            output,
+            output: '',
             raw,
             status: res.status,
             elapsedMs: Math.round(performance.now() - startedAt),
-            ttftMs: meta?.ttftMs ?? null,
-            usage: meta?.usage ?? null,
+            ttftMs: null,
+            usage: null,
           })
-        })
-        return
-      }
+          return
+        }
 
-      const json = await res.json()
-      const elapsedMs = Math.round(performance.now() - startedAt)
-      if (endpoint === 'preview') {
+        if (endpoint === 'chat' && (surface === 'mpp' || stream)) {
+          if (!res.body) {
+            throw new Error('Streaming response was empty.')
+          }
+
+          await readChatStream(res.body, (output, raw, meta) => {
+            if (controller.signal.aborted) return
+            setResponse({
+              output,
+              raw,
+              status: res.status,
+              elapsedMs: Math.round(performance.now() - startedAt),
+              ttftMs: meta?.ttftMs ?? null,
+              usage: meta?.usage ?? null,
+            })
+          })
+          return
+        }
+
+        const json = await res.json()
+        if (controller.signal.aborted) return
+        const elapsedMs = Math.round(performance.now() - startedAt)
+        if (endpoint === 'preview') {
+          const nextReview = reviewPreview(draft, json)
+          if (!nextReview) {
+            setError(
+              'The preview is missing, expired or does not match this request. Chat is blocked.',
+            )
+            return
+          }
+          setLoadedImages(new Set())
+          setReview(nextReview)
+          setResponse({
+            output: nextReview.text,
+            raw: formatJson({
+              provider: nextReview.provider,
+              modelId: model,
+              reasoning: json.preview.reasoning,
+              images: nextReview.images.length,
+            }),
+            status: res.status,
+            elapsedMs,
+            ttftMs: null,
+            usage: null,
+          })
+          return
+        }
+        const output = json?.choices?.[0]?.message?.content ?? ''
+        const usage =
+          json?.usage && typeof json.usage === 'object'
+            ? {
+                prompt_tokens: json.usage.prompt_tokens ?? null,
+                completion_tokens: json.usage.completion_tokens ?? null,
+                total_tokens: json.usage.total_tokens ?? null,
+              }
+            : null
         setResponse({
-          output: formatJson(json?.preview ?? json),
+          output,
           raw: formatJson(json),
           status: res.status,
           elapsedMs,
           ttftMs: null,
-          usage: null,
+          usage,
         })
-        return
+      } catch (err) {
+        if (controller.signal.aborted || isAbortError(err)) {
+          return
+        }
+        const message = 'Request failed.'
+        setError(message)
+        setResponse(
+          (partial) =>
+            partial ?? {
+              output: '',
+              raw: message,
+              status: 0,
+              elapsedMs: Math.round(performance.now() - startedAt),
+              ttftMs: null,
+              usage: null,
+            },
+        )
+      } finally {
+        if (abortControllerRef.current === controller) {
+          abortControllerRef.current = null
+          setLoading(false)
+        }
       }
-      const output = json?.choices?.[0]?.message?.content ?? ''
-      const usage =
-        json?.usage && typeof json.usage === 'object'
-          ? {
-              prompt_tokens: json.usage.prompt_tokens ?? null,
-              completion_tokens: json.usage.completion_tokens ?? null,
-              total_tokens: json.usage.total_tokens ?? null,
-            }
-          : null
-      setResponse({
-        output,
-        raw: formatJson(json),
-        status: res.status,
-        elapsedMs,
-        ttftMs: null,
-        usage,
-      })
-    } catch (err) {
-      if (isAbortError(err)) {
-        return
-      }
-      const message = err instanceof Error ? err.message : 'Request failed.'
-      setError(message)
-      setResponse(
-        (partial) =>
-          partial ?? {
-            output: '',
-            raw: message,
-            status: 0,
-            elapsedMs: Math.round(performance.now() - startedAt),
-            ttftMs: null,
-            usage: null,
-          },
-      )
-    } finally {
-      if (abortControllerRef.current === controller) {
-        abortControllerRef.current = null
-      }
-      setLoading(false)
-    }
-  }, [apiKey, canUseBearerApi, endpoint, model, prompt, requestBody, requestUrl, stream, surface])
+    },
+    [
+      apiKey,
+      apiBaseUrl,
+      canUseBearerApi,
+      loadedImages,
+      draft,
+      model,
+      prompt,
+      reading,
+      requestBody,
+      review,
+      stream,
+      surface,
+    ],
+  )
 
   return (
     <div className='mx-auto max-w-5xl space-y-10'>
@@ -444,7 +504,8 @@ export default function PlaygroundClient() {
           <p className='mt-2 text-sm text-muted-foreground'>
             Bearer requests go directly to the API. MPP requests pass through the dashboard and
             payment gateway. Both use browser-managed transport. Enclave-verified inference is
-            unavailable in this playground.
+            unavailable in this playground. Preview sends the original content to the service. Chat
+            may send undetected identifiers to the selected model provider.
           </p>
           <div className='mt-6 grid gap-4'>
             <div>
@@ -460,42 +521,11 @@ export default function PlaygroundClient() {
                 onChange={(event) => {
                   const next = event.target.value as ApiSurface
                   setSurface(next)
-                  if (next === 'mpp' && endpoint === 'chat') {
-                    setStream(true)
-                  }
                 }}
                 className='mt-2 w-full rounded-md border border-input bg-background px-4 py-3 text-sm text-foreground'
               >
                 <option value='bearer'>Bearer API (/v1/*)</option>
                 <option value='mpp'>MPP direct-pay (/mpp/*)</option>
-              </select>
-            </div>
-            <div>
-              <label
-                htmlFor='playground-endpoint'
-                className='text-xs font-semibold uppercase tracking-[0.24em] text-muted-foreground'
-              >
-                Endpoint
-              </label>
-              <select
-                id='playground-endpoint'
-                value={endpoint}
-                onChange={(event) => {
-                  const next = event.target.value as EndpointMode
-                  setEndpoint(next)
-                  if (next === 'preview') setStream(false)
-                  else setStream(true)
-                }}
-                className='mt-2 w-full rounded-md border border-input bg-background px-4 py-3 text-sm text-foreground'
-              >
-                <option value='chat'>
-                  {surface === 'mpp'
-                    ? 'POST /mpp/v1/chat/completions'
-                    : 'POST /v1/chat/completions'}
-                </option>
-                <option value='preview'>
-                  {surface === 'mpp' ? 'POST /mpp/v1/pii/preview' : 'POST /v1/pii/preview'}
-                </option>
               </select>
             </div>
             {surface === 'bearer' ? (
@@ -509,6 +539,7 @@ export default function PlaygroundClient() {
                 <input
                   id='playground-api-key'
                   type='password'
+                  autoComplete='off'
                   placeholder='pryv_...'
                   value={apiKey}
                   onChange={(event) => setApiKey(event.target.value)}
@@ -556,7 +587,6 @@ export default function PlaygroundClient() {
                 <select
                   id='playground-reasoning'
                   value={effectiveReasoning}
-                  disabled={endpoint === 'preview'}
                   onChange={(event) => setReasoning(event.target.value as ReasoningSelection)}
                   className='mt-2 w-full rounded-md border border-input bg-background px-4 py-3 text-sm text-foreground disabled:opacity-60'
                 >
@@ -575,7 +605,7 @@ export default function PlaygroundClient() {
                   type='checkbox'
                   checked={surface === 'mpp' ? true : stream}
                   onChange={(event) => setStream(event.target.checked)}
-                  disabled={endpoint === 'preview' || surface === 'mpp'}
+                  disabled={surface === 'mpp'}
                   className='h-4 w-4 rounded border border-input disabled:opacity-60'
                 />
                 Stream response {surface === 'mpp' ? '(required)' : ''}
@@ -589,17 +619,20 @@ export default function PlaygroundClient() {
                 >
                   Prompt
                 </label>
-                <span className='text-[11px] text-muted-foreground'>Cmd/Ctrl + Enter to send</span>
+                <span className='text-[11px] text-muted-foreground'>
+                  Cmd/Ctrl + Enter to preview
+                </span>
               </div>
               <textarea
                 id='playground-prompt'
                 rows={6}
+                spellCheck={false}
                 value={prompt}
                 onChange={(event) => setPrompt(event.target.value)}
                 onKeyDown={(event) => {
                   if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !loading) {
                     event.preventDefault()
-                    void handleSubmit()
+                    void handleSubmit('preview')
                   }
                 }}
                 className='mt-2 w-full rounded-md border border-input bg-background px-4 py-3 text-sm text-foreground'
@@ -625,6 +658,7 @@ export default function PlaygroundClient() {
                     <button
                       key={entity}
                       type='button'
+                      aria-pressed={active}
                       onClick={() => togglePiiEntity(entity)}
                       className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
                         active
@@ -637,10 +671,11 @@ export default function PlaygroundClient() {
                   )
                 })}
               </div>
-              <p className='mt-2 text-xs text-muted-foreground'>
-                Selected values are sent as{' '}
-                <span className='font-mono text-foreground'>piiEntities</span>. Leave this empty to
-                let the backend use its current default entity list.
+              <p role='status' className='mt-2 text-xs text-muted-foreground'>
+                {piiEntities.length
+                  ? 'Custom selection replaces the full default list. Only selected types will be checked.'
+                  : 'Using backend defaults: all of these types. Selecting any type will replace the default list.'}{' '}
+                Detection can miss personal data. Use synthetic examples.
               </p>
             </div>
             <div>
@@ -648,14 +683,15 @@ export default function PlaygroundClient() {
                 htmlFor='playground-uploads'
                 className='text-xs font-semibold uppercase tracking-[0.24em] text-muted-foreground'
               >
-                Uploads (images or videos)
+                Image uploads
               </label>
               <input
                 id='playground-uploads'
                 type='file'
-                accept='image/*,video/*'
+                accept='image/*'
                 multiple
                 onChange={handleUpload}
+                disabled={reading}
                 className='mt-2 block w-full text-sm text-muted-foreground file:mr-4 file:rounded-md file:border-0 file:bg-muted file:px-4 file:py-2 file:text-xs file:font-semibold file:text-foreground hover:file:bg-muted/80'
               />
               {assets.length ? (
@@ -681,19 +717,27 @@ export default function PlaygroundClient() {
               ) : (
                 <p className='mt-2 text-xs text-muted-foreground'>No attachments yet.</p>
               )}
+              <p className='mt-2 text-xs text-muted-foreground'>
+                Up to 5 images of 1.5 MiB and 40 megapixels each: PNG, JPEG, WebP, GIF, BMP or TIFF.
+              </p>
             </div>
+            <p className='text-sm text-muted-foreground'>
+              Preview is billed separately from chat: {PREVIEW_FEE} for each successful one, and
+              every chat needs one. Review the redacted content below before sending. MPP challenges
+              do not trigger automatic payment.
+            </p>
             <div className='flex flex-wrap items-center gap-3'>
               <button
                 type='button'
-                onClick={handleSubmit}
-                disabled={loading}
+                onClick={() => void handleSubmit('preview')}
+                disabled={loading || reading}
                 className='flex-1 rounded-md bg-brand-blue-500 px-6 py-3 text-sm font-semibold text-black disabled:cursor-not-allowed disabled:opacity-60'
               >
                 {loading
                   ? 'Sending...'
                   : surface === 'mpp'
-                    ? 'Send request / inspect challenge'
-                    : 'Send request'}
+                    ? 'Inspect preview payment challenge'
+                    : `Request billed preview (${PREVIEW_FEE})`}
               </button>
               {loading ? (
                 <button
@@ -788,10 +832,41 @@ export default function PlaygroundClient() {
                   <pre className='mt-2 whitespace-pre-wrap rounded-md bg-background px-4 py-3 text-xs text-foreground'>
                     {response.output || '—'}
                   </pre>
+                  {review ? (
+                    <div className='mt-3 grid gap-3'>
+                      {review.images.map((src, i) => (
+                        <img
+                          key={assets[i].id}
+                          onLoad={() => setLoadedImages((prev) => new Set(prev).add(i))}
+                          onError={() => {
+                            setReview(null)
+                            setResponse(null)
+                            setError('Image preview failed. Chat is blocked.')
+                          }}
+                          src={src}
+                          alt={`Redacted attachment ${i + 1}`}
+                          className='max-w-full'
+                        />
+                      ))}
+                      <p>
+                        Check for missed identifiers. Chat sends this content to{' '}
+                        {providerLabels[review.provider]} using {model} with {effectiveReasoning}{' '}
+                        reasoning and is billed separately.
+                      </p>
+                      <button
+                        type='button'
+                        disabled={loading || reading || loadedImages.size !== review.images.length}
+                        onClick={() => void handleSubmit('chat')}
+                        className='rounded-md bg-brand-blue-500 px-6 py-3 text-sm font-semibold text-black disabled:opacity-60'
+                      >
+                        Approve preview and send chat
+                      </button>
+                    </div>
+                  ) : null}
                 </div>
                 <div>
                   <p className='text-xs font-semibold uppercase tracking-widest text-muted-foreground'>
-                    Raw response (status {response.status})
+                    {review ? 'Preview details' : `Raw response (status ${response.status})`}
                   </p>
                   <pre className='mt-2 max-h-64 overflow-auto rounded-md bg-background px-4 py-3 text-xs text-foreground font-mono'>
                     {response.raw || '—'}

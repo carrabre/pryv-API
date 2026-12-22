@@ -99,6 +99,11 @@ function ApiKeysContent() {
     fetchKeys()
   }, [account, canUseApi, fetchKeys])
 
+  useEffect(() => {
+    setKeys([])
+    setError(null)
+  }, [account?.address, canUseApi])
+
   const sortedKeys = useMemo(() => {
     return [...keys].sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0))
   }, [keys])
@@ -127,6 +132,14 @@ function ApiKeysContent() {
       (typeof dailyLimit === 'number' && !Number.isFinite(dailyLimit))
     ) {
       toast({type: 'error', description: 'Rate limits must be valid numbers.'})
+      return
+    }
+    // Services have stored 0 as "no cap", the opposite of what was asked for.
+    if (dailyLimit === 0) {
+      toast({
+        type: 'error',
+        description: 'Enter a daily cap above 0, or leave it empty for no cap.',
+      })
       return
     }
 
@@ -325,7 +338,8 @@ function ApiKeysContent() {
                   className='mt-2 w-full rounded-md border border-input bg-background px-4 py-3 text-sm text-foreground'
                 />
                 <p className='mt-1 text-xs text-muted-foreground'>
-                  Requests per minute. Default Unlimited. Suggested {RECOMMENDED_RATE_LIMIT_RPM}.
+                  Requests per minute. Default 60. The service lowers values above its maximum,
+                  normally 300. Suggested {RECOMMENDED_RATE_LIMIT_RPM}.
                 </p>
               </div>
               <div>
@@ -346,7 +360,8 @@ function ApiKeysContent() {
                   className='mt-2 w-full rounded-md border border-input bg-background px-4 py-3 text-sm text-foreground'
                 />
                 <p className='mt-1 text-xs text-muted-foreground'>
-                  Tokens per minute. Default Unlimited. Suggested{' '}
+                  Tokens per minute. Default 100,000, at least 1,000. The service lowers values
+                  above its maximum, normally 1,000,000. Suggested{' '}
                   {RECOMMENDED_RATE_LIMIT_TPM.toLocaleString('en-US')}.
                 </p>
               </div>
@@ -369,7 +384,7 @@ function ApiKeysContent() {
                   className='mt-2 w-full rounded-md border border-input bg-background px-4 py-3 text-sm text-foreground'
                 />
                 <p className='mt-1 text-xs text-muted-foreground'>
-                  Daily spend cap in USD. Default Unlimited (no cap).
+                  Daily spend cap in USD (UTC day). Leave empty for no cap.
                 </p>
               </div>
             </div>
@@ -476,7 +491,7 @@ function ApiKeysContent() {
             </div>
           ) : sortedKeys.length === 0 ? (
             <div className='rounded-md border border-border bg-background px-4 py-6 text-sm text-muted-foreground'>
-              No keys yet. Create your first API key.
+              {error ? 'The keys could not be loaded.' : 'No keys yet. Create your first API key.'}
             </div>
           ) : (
             <div className='min-w-[920px] space-y-2 text-sm text-muted-foreground'>
@@ -501,7 +516,7 @@ function ApiKeysContent() {
                   <span>{formatTimestamp(key.created_at)}</span>
                   <span>{formatTimestamp(key.last_used_at)}</span>
                   <span>
-                    {key.rate_limit_rpm ?? 'Unlimited'}/{key.rate_limit_tpm ?? 'Unlimited'}
+                    {key.rate_limit_rpm ?? 60}/{key.rate_limit_tpm ?? 100_000}
                   </span>
                   <span>{formatUsd(key.daily_spend_limit_usd)}</span>
                   <StatusBadge active={key.is_active} />

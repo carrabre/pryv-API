@@ -1,5 +1,6 @@
 import {BulletList} from '@/components/platform/bullet-list'
 import {PageHeader} from '@/components/platform/page-header'
+import {PREVIEW_FEE} from '@/lib/platform/pricing'
 
 const routeRows = [
   {
@@ -17,7 +18,7 @@ const routeRows = [
   {
     method: 'POST',
     path: '/mpp/v1/pii/preview',
-    payment: 'Service-defined fee',
+    payment: PREVIEW_FEE,
     note: 'Builds a redacted preview and returns piiParameters without calling the model.',
   },
   {
@@ -32,12 +33,12 @@ const routeRows = [
     payment: 'Tempo session',
     note: 'Streaming-only chat with incremental prompt and output charging.',
   },
-] as const
+]
 
 const canDo = [
   'Use free discovery routes before any payment flow.',
   'Send the same extended Pryv chat payload used by /v1/chat/completions.',
-  'Use piiEntities to target only the PII types you want redacted.',
+  'Replace the default PII types with your own piiEntities list.',
   'Buy a normal Pryv API key with MPP and then switch to Bearer auth on /v1/*.',
   'Receive final usage totals and payment receipts in the same SSE response.',
 ] as const
@@ -122,10 +123,11 @@ export default function MppReferencePage() {
       <section className='cv-auto grid gap-6 lg:grid-cols-[1.2fr_0.8fr]'>
         <div className='d-panel-lg'>
           <p className='d-kicker'>Route map</p>
-          <h2 className='d-h2'>What is exposed today</h2>
+          <h2 className='d-h2'>What the payment gateway exposes</h2>
           <p className='d-muted-sm'>
-            Pryv exposes free discovery routes, paid one-shot routes, and a Tempo session chat route
-            under <span className='d-mono'>/mpp/*</span>.
+            Free discovery routes, paid one-shot routes, and a Tempo session chat route under{' '}
+            <span className='d-mono'>/mpp/*</span>. The Nitro enclave deployment of pryv-tee does
+            not run this gateway.
           </p>
           <RouteTable />
           <div className='mt-4 d-inline-note'>

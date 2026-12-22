@@ -1,6 +1,7 @@
 import {CodeBlock} from '@/components/platform/code-block'
 import {PageHeader} from '@/components/platform/page-header'
 import {BulletList} from '@/components/platform/bullet-list'
+import {additionalPiiEntities, defaultPiiEntities} from '@/lib/platform/pii-entities'
 
 import {CopyPageButton} from './copy-page-button'
 
@@ -26,14 +27,14 @@ mcp_oauth_callback_url = "https://callback.example.com/oauth"`
 const codexSteps = [
   `Run codex mcp add pryv --url ${mcpUrl} or add the same URL to config.toml manually.`,
   'Run codex mcp login pryv.',
-  'Complete the Pryv web sign-in and OAuth consent flow with the wallet tied to your active Pryv subscription.',
+  'Sign in with the wallet tied to your active Pryv subscription and approve the OAuth consent.',
   'Return to Codex and call account.status or chat.run to confirm access.',
 ]
 
 const genericSteps = [
   `Add Pryv as a remote Streamable HTTP MCP server using ${mcpUrl}.`,
   'Choose OAuth when your client asks how to authenticate.',
-  'Complete the Pryv web sign-in and OAuth consent flow.',
+  'Sign in with your wallet and approve the OAuth consent.',
   'Reconnect the client and verify the server can call account.status, pii.preview, or chat.run.',
 ]
 
@@ -52,12 +53,12 @@ const referenceCards = [
   },
   {
     label: 'Tools',
-    value: 'chat.run, pii.preview',
+    value: 'chat.run, pii.preview, agent.command',
     detail: 'Remote tool names and what each call returns to compatible MCP clients.',
   },
   {
     label: 'PII controls',
-    value: '44 entity types',
+    value: `${defaultPiiEntities.length + additionalPiiEntities.length} entity types`,
     detail: 'Default and optional redaction identifiers plus per-request control fields.',
   },
   {
@@ -95,7 +96,9 @@ const pryvMcpDocsPageContent = (
     <div className='d-note'>
       Canonical MCP server URL: <span className='d-mono'>{mcpUrl}</span>
       <span className='mx-2 text-border'>|</span>
-      Pryv API keys are for <span className='d-mono'>/v1/*</span>, not MCP.
+      Pryv API keys are for <span className='d-mono'>/v1/*</span>, not MCP. The Nitro enclave
+      deployment of pryv-tee does not run the MCP service, so ask your operator whether this address
+      is live.
     </div>
 
     <section className='grid gap-6 lg:grid-cols-[1.1fr_0.9fr]'>

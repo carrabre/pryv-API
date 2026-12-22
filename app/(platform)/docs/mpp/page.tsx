@@ -1,5 +1,6 @@
 import {BulletList} from '@/components/platform/bullet-list'
 import {PageHeader} from '@/components/platform/page-header'
+import {PREVIEW_FEE} from '@/lib/platform/pricing'
 
 const routeCards = [
   {
@@ -10,7 +11,7 @@ const routeCards = [
   {
     label: 'Preview',
     value: 'POST /mpp/v1/pii/preview',
-    detail: 'Fixed-price paid PII preview without calling the model.',
+    detail: `PII preview without calling the model, ${PREVIEW_FEE} each.`,
   },
   {
     label: 'Key purchase',
@@ -34,7 +35,7 @@ const gettingStartedSteps = [
 
 const canDo = [
   'Use the same extended Pryv chat payload shape as /v1/chat/completions.',
-  'Include tools, urls, pdfs, piiEntities, piiConfig, and OpenAI-style image_url parts.',
+  'Include web_search, urls, pdfs, piiEntities, piiConfig, and OpenAI-style image_url parts.',
   'Receive final usage totals and payment receipts in the SSE response.',
 ]
 
@@ -61,6 +62,11 @@ export default function MppDocsPage() {
           MPP reference
         </a>
       </PageHeader>
+
+      <div className='d-note'>
+        The Nitro enclave deployment of pryv-tee does not run the MPP gateway. These pages describe
+        a separate deployment, so ask your operator whether /mpp/* is live.
+      </div>
 
       <section className='grid gap-6 lg:grid-cols-[1.05fr_0.95fr]'>
         <div className='d-panel-lg'>

@@ -20,6 +20,7 @@ import {
   WORLDCOIN_VERIFIED_COOKIE,
 } from './lib/worldcoin/cookies'
 import {deriveCookieDomainFromHostname} from './lib/auth/cookie-domain'
+import {publicOrigin} from './lib/auth/request-origin'
 
 // Clear browser/site data once per dev server boot
 let didClearSiteDataOnBoot = false
@@ -323,14 +324,14 @@ function redirectResponse(url: {toString(): string}, status = 307) {
 function redirectToLogin(requestUrl: NextRequest['nextUrl']) {
   const redirectTarget = `${requestUrl.pathname}${requestUrl.search || ''}`
   return redirectResponse(
-    `${requestUrl.origin}/login?redirect=${encodeURIComponent(redirectTarget)}`,
+    `${publicOrigin(requestUrl)}/login?redirect=${encodeURIComponent(redirectTarget)}`,
   )
 }
 
 function redirectToLegacyHandoff(requestUrl: NextRequest['nextUrl']) {
   const redirectTarget = `${requestUrl.pathname}${requestUrl.search || ''}`
   return redirectResponse(
-    `${requestUrl.origin}/api/auth/legacy-handoff?redirect=${encodeURIComponent(redirectTarget)}`,
+    `${publicOrigin(requestUrl)}/api/auth/legacy-handoff?redirect=${encodeURIComponent(redirectTarget)}`,
   )
 }
 
@@ -342,7 +343,7 @@ export async function middleware(request: NextRequest) {
   // Always keep /login URL clean (even if an older client navigates to /login?stay=1).
   // The logged-out cookie is the canonical mechanism to prevent immediate bounce-backs.
   if (pathname === '/login' && (stayOnPage === '1' || stayOnPage?.toLowerCase() === 'true')) {
-    const url = requestUrl.clone()
+    const url = new URL(`${pathname}${requestUrl.search}`, publicOrigin(requestUrl))
     url.searchParams.delete('stay')
     return redirectResponse(url)
   }
@@ -393,7 +394,7 @@ export async function middleware(request: NextRequest) {
       serverAuthAddress = await getFirstValidAuthCookieAddress(serverAuthCookieValues)
       if (serverAuthAddress) {
         debugAuth('fast-redirect')
-        const response = redirectResponse(new URL(target, request.url))
+        const response = redirectResponse(new URL(target, publicOrigin(requestUrl)))
         return maybeAddBootClearSiteDataHeader(response)
       }
     }
@@ -405,7 +406,7 @@ export async function middleware(request: NextRequest) {
       debugAuth('login-legacy-handoff')
       const target = getAuthenticatedRedirectTarget(searchParams.get('redirect'))
       const response = redirectResponse(
-        `${requestUrl.origin}/api/auth/legacy-handoff?redirect=${encodeURIComponent(target)}`,
+        `${publicOrigin(requestUrl)}/api/auth/legacy-handoff?redirect=${encodeURIComponent(target)}`,
       )
       return finishNextResponse(response, request, requestUrl)
     }

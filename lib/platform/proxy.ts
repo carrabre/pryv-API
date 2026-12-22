@@ -2,6 +2,7 @@ import {Readable} from 'node:stream'
 import type {ReadableStream as NodeReadableStream} from 'node:stream/web'
 import type {Dispatcher} from 'undici'
 import type {PrivateUpstream} from './private-upstream'
+import {isLocalHttp} from './service-url'
 import {requestUpstream, upstreamTlsMode} from './upstream-transport'
 
 const DEFAULT_STRIPPED_REQUEST_HEADERS = [
@@ -66,7 +67,8 @@ export async function proxyRequestToBackend(
   let upstream: Dispatcher.ResponseData
   try {
     const configuredMode = upstreamTlsMode()
-    const mode = target.pin === undefined ? configuredMode : 'require'
+    // Compatibility is restricted to explicitly enabled HTTP loopback fixtures.
+    const mode = target.pin === undefined && isLocalHttp(url) ? configuredMode : 'require'
     upstream = await requestUpstream(
       url,
       {
@@ -114,9 +116,7 @@ export async function proxyRequestToBackend(
   }
 
   if (!forwardSetCookie) responseHeaders.delete('set-cookie')
-  if (!responseHeaders.has('cache-control')) {
-    responseHeaders.set('cache-control', 'no-store')
-  }
+  responseHeaders.set('cache-control', 'no-store')
 
   const {body, statusCode} = upstream
   if (method === 'HEAD' || [204, 205, 304].includes(statusCode)) {

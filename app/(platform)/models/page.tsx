@@ -32,7 +32,7 @@ const publicModels: CatalogModelItem[] = sortedModels
 
 const usageTips = [
   'Cache model lists for hours and refresh on demand.',
-  'Pass top-level reasoning_effort or reasoning.effort alongside supported models.',
+  'Pass reasoning: { effort } with one of the efforts listed for the model.',
   'Use /v1/models/{id} for a single model detail view.',
 ]
 
@@ -90,7 +90,9 @@ export default function ModelsPage() {
             </div>
             <div className='d-inset-sm'>
               <p className='text-xs font-semibold uppercase text-foreground'>Web search</p>
-              <p className='mt-1'>Supports web search and URL fetching in the pipeline.</p>
+              <p className='mt-1'>
+                Supports the web_search tool. Only Gemini models open links from the urls field.
+              </p>
             </div>
           </div>
         </div>

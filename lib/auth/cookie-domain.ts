@@ -1,4 +1,5 @@
 import {PROD} from '@/lib/runtime'
+import {publicOrigin} from '@/lib/auth/request-origin'
 
 export function isSecureFromRequestUrl(requestUrl?: string): boolean {
   if (!requestUrl) return PROD
@@ -16,7 +17,8 @@ export function deriveCookieDomainFromHostname(hostname?: string | null): string
 
   const domain = configured.startsWith('.') ? configured : `.${configured}`
   const apex = domain.slice(1)
-  const requestHostname = hostname.toLowerCase()
+  const requestUrl = new URL(`https://${hostname}`)
+  const requestHostname = new URL(publicOrigin(requestUrl)).hostname
   return requestHostname === apex || requestHostname.endsWith(domain) ? domain : undefined
 }
 

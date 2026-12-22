@@ -33,10 +33,16 @@ export async function createApiKey(
 
 export async function revokeApiKey(baseUrl: string, account: Account, keyId: string) {
   const auth = await walletAuthParams(account, {action: 'revoke', keyId})
-  return fetchJson<{success: boolean}>(baseUrl, `/api/v1/keys/${encodeURIComponent(keyId)}`, {
+  const path = `/api/v1/keys/${encodeURIComponent(keyId)}`
+  const result = await fetchJson<{success: boolean} | null>(baseUrl, path, {
     method: 'DELETE',
     body: JSON.stringify(auth),
   })
+  if (result?.success !== true) {
+    throw new Error(
+      'The service did not confirm the revocation. The key may still work. Try again.',
+    )
+  }
 }
 
 export async function getCreditsBalance(baseUrl: string, account: Account) {

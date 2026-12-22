@@ -47,14 +47,24 @@ const bearer = http.createServer(async (req, res) => {
   if (
     req.url !== '/v1/pii/preview' ||
     req.headers.authorization !== 'Bearer synthetic-test-key' ||
-    !body.piiEntities?.includes('EMAIL_ADDRESS') ||
+    body.piiEntities !== undefined ||
     body.messages?.[0]?.content !== 'user@example.test'
   ) {
     res.writeHead(400).end()
     return
   }
   res.setHeader('content-type', 'application/json')
-  res.end(JSON.stringify({preview: '[EMAIL_ADDRESS]'}))
+  res.end(
+    JSON.stringify({
+      preview: {
+        modelId: body.model,
+        provider: 'openai',
+        reasoning: null,
+        contentForModel: '[EMAIL_ADDRESS]',
+        previewReceipt: `v1.preview.${Date.now() + 60000}.${'a'.repeat(64)}`,
+      },
+    }),
+  )
 })
 
 const mpp = https.createServer(
@@ -67,7 +77,10 @@ const mpp = https.createServer(
   },
   (req, res) => {
     req.resume()
-    if (req.url !== '/mpp/v1/chat/completions' || req.headers.cookie) {
+    if (
+      !['/mpp/v1/pii/preview', '/mpp/v1/chat/completions'].includes(req.url) ||
+      req.headers.cookie
+    ) {
       res.writeHead(400).end()
       return
     }

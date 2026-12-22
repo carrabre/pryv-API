@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Security report
-    url: https://github.com/imbueworld/pryv-API/security/advisories/new
+    url: https://github.com/carrabre/pryv-API/security/policy
     about: Report vulnerabilities privately
   - name: Support guide
-    url: https://github.com/imbueworld/pryv-API/blob/main/SUPPORT.md
+    url: https://github.com/carrabre/pryv-API/blob/main/SUPPORT.md
     about: Choose the right support channel

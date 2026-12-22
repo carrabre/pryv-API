@@ -8,8 +8,8 @@ export const PQ_TLS13_CIPHERS = 'TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SH
 export const COMPAT_TLS13_CIPHERS = `${PQ_TLS13_CIPHERS}:TLS_AES_128_GCM_SHA256`
 
 export function upstreamTlsMode(value = process.env.PRYV_TLS_MODE): UpstreamTlsMode {
-  if (value === undefined || value === 'prefer') return 'prefer'
-  if (value === 'require') return value
+  if (value === undefined || value === 'require') return 'require'
+  if (value === 'prefer') return value
   throw new Error('Invalid PRYV_TLS_MODE')
 }
 

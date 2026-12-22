@@ -3,6 +3,7 @@ import {isLikelyWalletAddress} from '@/lib/auth/wallet-address'
 import {generateThirdwebLoginPayload} from '@/lib/auth/thirdweb-login-payload'
 import {AUTH_DEBUG_ENABLED, logAuthDebug} from '@/lib/server-debug'
 import {deriveCookieDomainFromHostname} from '@/lib/auth/cookie-domain'
+import {readSignInBody} from '@/lib/auth/request-body'
 import {
   appendThirdwebLoginNonceCookieValue,
   THIRDWEB_LOGIN_NONCE_COOKIE,
@@ -20,7 +21,8 @@ function buildLoginNonceCookie(request: NextRequest, value: string) {
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json().catch(() => null)
+    const body = await readSignInBody(request)
+    if (body instanceof Response) return body
     const address = typeof body?.address === 'string' ? body.address.trim() : ''
     const chainIdRaw = body?.chainId
     const chainId =

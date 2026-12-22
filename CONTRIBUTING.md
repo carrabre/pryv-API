@@ -12,15 +12,8 @@ Thank you for helping improve the Pryv API Platform.
 
 ## Local setup
 
-```bash
-corepack enable
-pnpm install --frozen-lockfile
-cp .env.example .env.local
-pnpm dev
-```
-
-Node.js 24 LTS (24.5 or newer) is used in CI. The public docs can render without a backend, but authenticated and
-payment flows require the services described in [README.md](README.md).
+Follow the [quick start](README.md#quick-start). CI uses Node.js 24 LTS (24.5 or newer). Every page needs the
+wallet sign-in, the documentation included. Keys, billing and the playground also need a backend.
 
 ## Making changes
 

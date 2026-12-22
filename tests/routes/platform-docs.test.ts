@@ -62,7 +62,7 @@ test.describe('platform docs', () => {
 
     try {
       await page.goto(`${baseURL}/playground`)
-      await page.getByRole('button', {name: 'Send request'}).click()
+      await page.getByRole('button', {name: 'Request billed preview'}).click()
 
       const toast = page.getByTestId('toast').filter({hasText: 'Missing NEXT_PUBLIC_API_BASE_URL.'})
       await expect(page.getByLabel('Notifications')).toBeVisible()

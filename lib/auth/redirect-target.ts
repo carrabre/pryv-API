@@ -1,3 +1,5 @@
+const ANY_ORIGIN = 'https://platform.example.com'
+
 export function normalizeRedirectTarget(raw?: string | string[] | null): string | null {
   if (!raw) return null
 
@@ -15,7 +17,14 @@ export function normalizeRedirectTarget(raw?: string | string[] | null): string 
   }
 
   if (!decoded.startsWith('/')) return null
-  if (decoded.startsWith('//')) return null
+  // Browsers read a backslash as "/", drop tabs and newlines and resolve "." and "..", so
+  // "/\evil.example" and "/.//evil.example" lead to another site. Let the URL parser decide.
+  try {
+    const {origin, pathname} = new URL(decoded, ANY_ORIGIN)
+    if (origin !== ANY_ORIGIN || pathname.startsWith('//')) return null
+  } catch {
+    return null
+  }
 
   return decoded
 }
@@ -26,7 +35,7 @@ export function getSafeRedirectTarget(raw?: string | string[] | null, fallback =
 
 function getTargetPathname(target: string): string {
   try {
-    return new URL(target, 'https://platform.example.com').pathname
+    return new URL(target, ANY_ORIGIN).pathname
   } catch {
     return target.split(/[?#]/)[0] ?? target
   }

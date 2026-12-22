@@ -8,15 +8,21 @@ const errorRows = [
     detail: 'Payment challenge required. Compatible clients may retry with a payment credential.',
   },
   {
+    code: '409',
+    detail:
+      'preview_required: get a new preview. key_already_issued: this payment has already bought a key.',
+  },
+  {
     code: '429',
     detail: 'Rate limit exceeded. Respect Retry-After and the returned rate-limit headers.',
   },
   {code: '500', detail: 'The configured service could not complete the request.'},
   {code: '503', detail: 'The payment or settlement integration is unavailable.'},
+  {code: '504', detail: 'The gateway could not reach the service.'},
 ] as const
 
 const operationalNotes = [
-  'Read pricing and limits from the deployed service rather than hardcoding values in a client.',
+  'Read the price of each call from its 402 challenge rather than hardcoding values in a client.',
   'Authenticate every service-to-service hop and validate timestamps and nonces where replay matters.',
   'Keep settlement credentials server-side and isolate them from the web application.',
   'Define idempotency, reconciliation, retention, and audit controls before accepting payments.',

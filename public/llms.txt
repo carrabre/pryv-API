@@ -12,14 +12,16 @@
 
 ## API Surfaces
 
-- [Chat completions](https://api.example.com/v1/chat/completions): OpenAI-compatible chat endpoint with optional SSE streaming.
+- [Chat completions](https://api.example.com/v1/chat/completions): OpenAI-style chat endpoint with optional SSE streaming. Supports part of the OpenAI parameters.
 - [Models](https://api.example.com/v1/models): Model catalog for active API keys.
-- [PII preview](https://api.example.com/v1/pii/preview): Privacy preview endpoint for text, image, and PDF redaction controls.
+- [PII preview](https://api.example.com/v1/pii/preview): Shows what a chat request would send, $0.05 each.
+- [PII redaction](https://api.example.com/v1/pii/redact): Redacts text, images, PDFs, and tables without calling a model, $0.05 each.
 - [MCP server](https://mcp.example.com/mcp): Placeholder for an OAuth-backed remote MCP server.
 
 ## Agent Notes
 
 - Use Bearer Pryv API keys only for /v1/* public API routes.
+- Leave piiEntities out to use the default redaction list. A list of your own replaces it. Redaction misses some values.
 - Use wallet-signed management requests for API key, balance, ledger, and checkout operations.
 - Replace all example.com origins with the deployer's configured services.
-- Last updated: 2026-07-23.
+- Last updated: 2026-12-22.

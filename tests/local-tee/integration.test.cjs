@@ -7,6 +7,7 @@ const {join, resolve} = require('node:path')
 const test = require('node:test')
 const tls = require('node:tls')
 const {chatModels} = require('../../lib/ai/models.ts')
+const {additionalPiiEntities, defaultPiiEntities} = require('../../lib/platform/pii-entities.ts')
 const {requestUpstream} = require('../../lib/platform/upstream-transport.ts')
 
 const root = realpathSync(process.env.PRYV_TEE_ROOT || resolve(__dirname, '../../../pryv-tee'))
@@ -126,6 +127,19 @@ test('dashboard client with the local pryv-tee checkout', {timeout: 180000}, asy
     assert.deepEqual(await response.body.json(), {
       packs: [{id: 'pack_10', creditMicrousd: 10000000}],
     })
+  })
+  await t.test('documented redaction types and limits match the backend', async () => {
+    const response = await requestUpstream(
+      new URL('/v1/chat/completions/capabilities', origin),
+      {method: 'GET'},
+      'require',
+      pin,
+    )
+    const {media, pii, tools} = await response.body.json()
+    assert.deepEqual(pii.defaultEntityTypes, defaultPiiEntities)
+    assert.deepEqual(pii.additionalSupportedEntityTypes, additionalPiiEntities)
+    assert.equal(media.images.maxBytes, 1_572_864)
+    assert.deepEqual(tools.supported, ['web_search'])
   })
   await t.test('dashboard key-management route preserves Flask authorization errors', async () => {
     const {GET} = require('../../app/api/v1/keys/route.ts')

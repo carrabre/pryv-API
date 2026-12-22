@@ -1,23 +1,14 @@
 # Open-source release checklist
 
-The local repository is being sanitized independently from the existing private GitHub repository.
-Do not change visibility until every blocking item below is complete.
+This repository is public. A scan of its whole history on 22 December 2026 found no credential. The open
+items below were meant to be closed before publication and still have to be.
 
-## Blocking security actions
+## Security actions
 
-- [ ] Revoke or rotate the two historical provider credentials identified during the audit:
-  one OpenAI API credential and one xAI API credential. Treat both as compromised even if they
-  appear inactive.
-- [ ] Replace the contaminated remote history: force-push the new `main`, remove or independently
-  sanitize the four obsolete remote branches, and confirm no tag or pull-request ref retains the
-  former commits.
-- [ ] Ask collaborators to discard old clones and contact the hosting provider about cached commit,
-  diff, archive, and pull-request views after the rewrite.
+- [ ] Revoke the two old provider keys.
 - [ ] Inspect and remove sensitive content from Actions logs and artifacts, deployment logs,
   releases and draft releases, package/container registries, webhooks, Pages, and repository
-  metadata. These surfaces were not writable from the sanitation environment.
-- [ ] Confirm the exposed provider credentials were not reused by any deployment, CI job, local
-  environment, or downstream service.
+  metadata.
 
 ## Legal and content review
 
@@ -40,10 +31,9 @@ license metadata is restricted or absent. They are transitive dependencies of th
 Thirdweb wallet client. This repository must not be described as an entirely permissive dependency
 stack until that issue is resolved.
 
-The final local `pnpm audit --prod` run reported zero critical and zero high-severity advisories.
-Three moderate findings remain for legacy `uuid` versions in the MetaMask wallet subtree, and two
-low findings remain in the AI SDK. Cross-major replacement of `uuid` was not forced because it may
-break wallet behavior; update the owning packages when compatible releases are available.
+An earlier `pnpm audit --prod` run reported no critical or high-severity advisory. That is out of date: on
+22 December 2026 the OSV database listed 191 advisories for the production packages, all but a few of them
+below `thirdweb`. Repeat the audit and decide about the Thirdweb path before a release.
 
 Run immediately before release:
 
@@ -57,21 +47,21 @@ without machine-readable license metadata. Avoid untested cross-major overrides.
 
 ## Repository settings
 
+- [ ] Confirm that someone reads the address in [SECURITY.md](SECURITY.md).
 - [ ] Enable private vulnerability reporting, Dependabot alerts, and secret scanning.
 - [ ] Protect `main`; require pull requests and the `CI` and `Gitleaks` checks.
-- [ ] Disable force-pushes and branch deletion after the one-time sanitized-history replacement.
+- [ ] Disable force-pushes and branch deletion.
 - [ ] Review the repository description, topics, homepage, social preview, Actions permissions,
   webhook destinations, deploy keys, applications, and environment/repository secrets.
 - [ ] Enable Discussions only if maintainers intend to support them.
 
 ## Release verification
 
-- [ ] Confirm the final local root commit is the only reachable commit and all old local refs,
-  reflogs, and unreachable objects have been pruned.
-- [ ] Confirm final filesystem, full-history, build-output, and fresh-clone scans pass with both
+- [ ] Confirm that filesystem, full-history, build-output, and fresh-clone scans pass with both
   Gitleaks and TruffleHog.
 - [ ] Run `pnpm install --frozen-lockfile`, `pnpm format:check`, `pnpm check`, `pnpm build`, the
   Playwright tests, and mobile type/lint checks from a fresh clone.
 - [ ] Verify `.env.example` and `mobile/.env.example` contain placeholders only.
-- [ ] Do not publish or change repository visibility until credential rotation, remote-history
-  replacement, external-surface review, and the dependency-license decision are complete.
+- [ ] Replace the `example.com` hosts in `public/llms.txt`, `public/llms-full.txt`, `public/robots.txt` and
+  `public/sitemap.xml` before deploying.
+- [ ] Deploy the backend that these pages describe first, then the dashboard.

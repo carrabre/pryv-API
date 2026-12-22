@@ -4,6 +4,7 @@ import type {NextRequest} from 'next/server'
 import {AUTH_DEBUG_ENABLED, logAuthDebug} from '@/lib/server-debug'
 import {clearLoggedOutCookie, persistSessionCookies} from '@/lib/auth/server-session'
 import {deriveCookieDomainFromHostname} from '@/lib/auth/cookie-domain'
+import {readSignInBody} from '@/lib/auth/request-body'
 import {LOGGED_OUT_COOKIE, LOGGED_OUT_TTL_SECONDS, LOGGED_OUT_VALUE} from '@/lib/auth/cookie-names'
 import type {LoginPayload, VerifyLoginPayloadParams} from 'thirdweb/auth'
 import {THIRDWEB_LOGIN_NONCE_COOKIE} from '@/lib/auth/thirdweb-login-cookie'
@@ -101,7 +102,8 @@ function appendCookie(
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json().catch(() => null)
+    const body = await readSignInBody(request)
+    if (body instanceof Response) return body
     const isSecureRequest = PROD || request.nextUrl.protocol === 'https:'
     const verifyParams = getVerifyPayloadParams(body)
 

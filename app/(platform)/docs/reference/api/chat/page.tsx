@@ -38,10 +38,13 @@ const streamingSnippet = `export async function streamChatCompletion(
       const data = line.slice('data:'.length).trim()
       if (data === '[DONE]') return
       const evt = JSON.parse(data)
+      // A failure after the first byte arrives here, with status 200.
+      if (evt?.error) throw new Error(\`stream failed: \${evt.error.code}\`)
       const delta = evt?.choices?.[0]?.delta?.content
       if (typeof delta === 'string' && delta) onDelta(delta)
     }
   }
+  throw new Error('stream ended before [DONE]')
 }`
 
 const chatParams = [
@@ -50,38 +53,80 @@ const chatParams = [
     field: 'messages',
     type: 'array',
     required: 'yes',
-    detail: 'OpenAI-style messages; last message must include text.',
+    detail:
+      'OpenAI-style messages. The last one must contain text, at most 4,000 characters. Earlier ones, system messages included, are redacted and sent as context.',
+  },
+  {
+    field: 'previewReceipt',
+    type: 'string',
+    required: 'policy',
+    detail:
+      'Exact preview.previewReceipt from an approved, billed preview, valid for 10 minutes. Strict deployments require it. Invalid or expired receipts are rejected on all deployments.',
   },
   {field: 'stream', type: 'boolean', required: 'no', detail: 'When true, returns SSE stream.'},
-  {field: 'max_tokens', type: 'number', required: 'no', detail: 'Used for rate-limit estimation.'},
-  {field: 'tools', type: 'array', required: 'no', detail: 'OpenAI-style tool definitions.'},
-  {field: 'urls', type: 'array', required: 'no', detail: 'URL list to fetch and include.'},
+  {
+    field: 'max_tokens',
+    type: 'number',
+    required: 'no',
+    detail: 'Used for rate-limit estimation only. It does not shorten the answer.',
+  },
+  {
+    field: 'reasoning',
+    type: 'object',
+    required: 'no',
+    detail: '{ effort }, one of the efforts listed for the model in the model catalog.',
+  },
+  {
+    field: 'tools',
+    type: 'array',
+    required: 'no',
+    detail: '["web_search"] is the only tool. Function definitions are not supported.',
+  },
+  {
+    field: 'urls',
+    type: 'array',
+    required: 'no',
+    detail:
+      'Links that Gemini models may open. Other models ignore them. Links that redaction hides or that contain a hidden value are left out, so with the default types a link that also stands in a message is not opened.',
+  },
   {field: 'pdfs', type: 'array', required: 'no', detail: 'PDFs as { base64, file_name }.'},
   {
     field: 'privacyMode',
     type: 'string',
     required: 'no',
-    detail: 'Prompt privacy label; this API frontend sends legacy_plaintext.',
+    detail:
+      'Omit for compatibility or use confidential_compute. The playground cannot verify enclave execution.',
   },
-  {field: 'piiEntities', type: 'array', required: 'no', detail: 'List of PII entity strings.'},
+  {
+    field: 'piiEntities',
+    type: 'array',
+    required: 'no',
+    detail:
+      'Types to redact. The list replaces the defaults: to add a type, send all default types plus the new one. Unknown names return 400.',
+  },
   {
     field: 'piiConfig',
     type: 'object',
     required: 'no',
-    detail: 'PII config for piiConfig.text.engine, image, or pdf thresholds.',
-  },
-  {
-    field: 'skip_pii_redaction',
-    type: 'bool/object',
-    required: 'no',
-    detail: 'true or { text, image, pdf }.',
+    detail: 'Redaction tuning. The privacy reference lists the fields.',
   },
 ]
 
 const chatNotes = [
   'messages[].content can be a string or an array of parts (type: "text" or "image_url").',
-  'Aliases accepted: pii_entities, pii_config, skipPiiRedaction, no_pii_redaction, noPiiRedaction.',
-  'Optional header X-Request-Id is echoed into ledger entries for correlation.',
+  'Use pii_entities or pii_config as aliases. Requests to skip PII redaction are rejected.',
+  'Answers contain the original values again, streamed or not. A placeholder inside a link or image address stays a placeholder, so that an answer cannot carry private values to another site.',
+  'Other OpenAI parameters, such as temperature, top_p, stop, response_format or seed, are ignored without an error.',
+  'The usage numbers of an answer can be null. The ledger shows what each request cost, and the optional header X-Request-Id is echoed there for correlation.',
+]
+
+const chatLimits = [
+  'Last message: 4,000 characters. Earlier messages: 1,000,000 characters together.',
+  'Images: 5 per request as data: URLs, up to 1.5 MiB (1,572,864 bytes) and 40 megapixels each. PNG, JPEG, WebP, GIF, BMP and TIFF are accepted.',
+  'PDFs: 3 per request, 20 pages each, 35 MiB together. 15 MiB per file for Gemini models, 32 MiB for Claude models.',
+  'urls: 20 per request, up to 2,048 characters each.',
+  'Tables: only POST /v1/pii/redact reads csvs. Paste a table into the message to send it to a model.',
+  'Per key: 60 requests and 100,000 tokens a minute unless you set other limits.',
 ]
 
 type ParamRow = {
@@ -127,7 +172,8 @@ export default function ApiChatReferencePage() {
         <p className='d-page-eyebrow'>API chat</p>
         <h1 className='mt-3 d-page-title'>Chat parameters and streaming SSE handling.</h1>
         <p className='d-lead'>
-          OpenAI-compatible chat completions with optional tools, URLs, PDFs, and PII controls.
+          OpenAI-style chat completions with web search, PDFs and PII controls. Only the fields
+          below are supported.
         </p>
       </header>
 
@@ -141,12 +187,19 @@ export default function ApiChatReferencePage() {
         <div className='d-panel-lg'>
           <p className='d-kicker'>Streaming SSE</p>
           <p className='d-muted-sm'>
-            Set stream: true to receive text/event-stream chunks. Streaming ends with [DONE].
+            Set stream: true to receive text/event-stream chunks. Streaming ends with [DONE]. If the
+            provider fails or the credits run out, a stream keeps its status 200: an event with an
+            error object arrives, then [DONE]. Treat that answer as incomplete.
           </p>
           <pre className='mt-4 d-muted-pre'>
             <code>{streamingSnippet}</code>
           </pre>
         </div>
+      </section>
+
+      <section className='d-panel-lg'>
+        <p className='d-kicker'>Limits</p>
+        <BulletList items={chatLimits} />
       </section>
     </div>
   )

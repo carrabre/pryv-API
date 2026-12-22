@@ -13,6 +13,7 @@ import {serviceBaseUrl} from './service-url'
 import {readChatStream} from './chat-stream'
 
 test('TLS policies and URL validation fail closed', () => {
+  assert.equal(upstreamTlsMode('require'), 'require')
   assert.throws(() => upstreamTlsMode('required'))
   assert.throws(
     () =>
@@ -156,6 +157,7 @@ test('authenticated upstream transport and MPP forwarding', {timeout: 30000}, as
           res.writeHead(402, {
             'WWW-Authenticate': 'Payment synthetic',
             'Set-Cookie': 'private=value',
+            'Cache-Control': 'public, max-age=3600',
           })
           res.end('payment required')
         } else {
@@ -210,7 +212,10 @@ test('authenticated upstream transport and MPP forwarding', {timeout: 30000}, as
   const [hybrid, classical, oldTls, untrusted, aes128Hybrid] = ports.map(
     (port) => new URL(`https://localhost:${port}`),
   )
-  const post = {method: 'POST', body: 'synthetic prompt'} as const
+  const post = {
+    method: 'POST',
+    body: '{ "messages": [{"role":"user","content":"synthetic prompt"}] }',
+  } as const
   for (const mode of ['prefer', 'require'] as const) {
     assert.equal(await (await requestUpstream(hybrid, post, mode)).body.text(), sse)
     assert.ok(
@@ -251,6 +256,7 @@ test('authenticated upstream transport and MPP forwarding', {timeout: 30000}, as
       new Request('https://dashboard.example/proxy?stream=1', {
         method: 'POST',
         headers: {
+          'Content-Type': 'application/json',
           cookie: 'private-session',
           'Idempotency-Key': 'synthetic-id',
           ...(authorization ? {authorization} : {}),
@@ -262,6 +268,7 @@ test('authenticated upstream transport and MPP forwarding', {timeout: 30000}, as
 
   const challenge = await proxy()
   assert.equal(challenge.status, 402)
+  assert.equal(challenge.headers.get('Cache-Control'), 'no-store')
   assert.equal(challenge.headers.get('WWW-Authenticate'), 'Payment synthetic')
   assert.equal(challenge.headers.get('Set-Cookie'), null)
   assert.equal(await challenge.text(), 'payment required')
@@ -297,7 +304,7 @@ test('authenticated upstream transport and MPP forwarding', {timeout: 30000}, as
   assert.equal(status.status, 200)
   await status.text()
   assert.equal(received.at(-1)?.path, '/subscription-status?test=1')
-  assert.equal(received.at(-1)?.cookie, 'synthetic-session')
+  assert.equal(received.at(-1)?.cookie, undefined)
   assert.equal((await proxySubscription(billing, 'unsupported')).status, 404)
   const redirect = await proxySubscription(
     new Request('https://dashboard.example/api/subscribe/details', post),
@@ -306,7 +313,19 @@ test('authenticated upstream transport and MPP forwarding', {timeout: 30000}, as
   assert.equal(redirect.status, 502)
   assert.equal(redirect.headers.get('location'), null)
 
+  Reflect.deleteProperty(process.env, 'PRYV_TLS_MODE')
+  assert.equal(upstreamTlsMode(), 'require')
+  assert.equal(
+    (await keys.POST(new Request('https://dashboard.example/api/v1/keys', post))).status,
+    502,
+  )
   process.env.PRYV_TLS_MODE = 'prefer'
+  const beforeCompatibility = received.length
+  assert.equal(
+    (await keys.POST(new Request('https://dashboard.example/api/v1/keys', post))).status,
+    502,
+  )
+  assert.equal(received.length, beforeCompatibility)
   process.env.PRIVATE_TEE_TLS_SPKI_PIN = otherPin
   const beforePinFailure = received.length
   assert.equal((await proxySubscription(billing, 'status')).status, 502)

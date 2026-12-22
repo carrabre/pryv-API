@@ -14,10 +14,11 @@ export function proxySubscription(req: Request, action: string) {
   const target = privateUpstream('subscription')
   const path = routes.get(action)
   if (!target || !path) return new Response(null, {status: 404})
-  // Preserve the browser session and origin semantics of the legacy subscription rewrites.
+  // Preserve the origin semantics of the legacy subscription rewrites. The dashboard's session cookie
+  // stays here: the backend authenticates these routes by wallet signature.
   return proxyRequestToBackend(req, target, path, {
     missingConfigMessage: 'Missing subscription upstream.',
-    stripRequestHeaders: ['host', 'content-length'],
+    stripRequestHeaders: ['host', 'content-length', 'cookie'],
     forwardSetCookie: true,
   })
 }

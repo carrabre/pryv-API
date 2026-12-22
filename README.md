@@ -7,26 +7,27 @@ and documentation for bearer-key, MPP, and MCP surfaces.
 This repository contains the web client and a small Expo launcher. It intentionally excludes the
 API/TEE backend, production configuration, customer data, provider credentials, internal
 operational documentation, and hosted-service infrastructure. Authenticated product flows require
-a compatible backend configured by the deployer.
+a compatible backend: [pryv-tee](https://github.com/carrabre/pryv-tee).
 
 ## Features
 
 - Developer dashboard for API keys, credits, billing, usage, models, and settings
 - Direct browser bearer API calls and a same-origin MPP playground proxy
 - Thirdweb wallet authentication with optional World App sign-in
-- API, privacy, MPP, and remote MCP documentation
+- API, privacy, MPP, and remote MCP documentation. Pryv's enclave deployment runs neither the MCP service
+  nor the MPP gateway; those pages describe a separate deployment
 - Responsive web UI plus an Expo launcher that opens the configured web deployment
 - Playwright route and end-to-end test suites
 
 ## Requirements
 
 - Node.js 24 LTS (24.5 or newer)
-- pnpm 10 through Corepack
-- A compatible API backend for live API, billing, and key-management flows
-- A Thirdweb client ID for wallet sign-in
+- pnpm 10 through Corepack (Node.js 25 and newer come without it: `npm install -g corepack`)
+- A free [Thirdweb](https://thirdweb.com) project for wallet sign-in. Every page needs a sign-in
+- For API keys, billing, usage and the playground: [pryv-tee](https://github.com/carrabre/pryv-tee)
 
-Server proxies prefer TLS 1.3 with X25519MLKEM768. Use `PRYV_TLS_MODE=require` to
-require hybrid key exchange on upstream connections. The deployment guide includes the
+Server proxies require TLS 1.3 with X25519MLKEM768 on HTTPS connections.
+The example environment permits HTTP on loopback for local development. The deployment guide includes the
 direct Node client, self-hosted dashboard TLS and staging verification steps.
 [Hybrid TLS rollout](docs/DEPLOYMENT.md#hybrid-tls-rollout)
 
@@ -36,25 +37,34 @@ direct Node client, self-hosted dashboard TLS and staging verification steps.
 corepack enable
 pnpm install --frozen-lockfile
 cp .env.example .env.local
-pnpm dev
-```
-
-The web app starts at [http://localhost:1147](http://localhost:1147). The public documentation can
-render without a backend, while authenticated dashboard actions need the API origins configured in
-`.env.local`.
-
-Generate a local cookie-signing secret before testing authentication:
-
-```bash
 openssl rand -base64 32
 ```
 
-Paste the result into `AUTH_SECRET` in `.env.local`. Never commit `.env.local` or real credentials.
+In `.env.local`, paste the last line of output into `AUTH_SECRET` and your Thirdweb client ID into
+`NEXT_PUBLIC_THIRDWEB_CLIENT_ID`. Never commit `.env.local` or real credentials. Then start the dashboard:
+
+```bash
+pnpm dev
+```
+
+It runs at [http://localhost:1147](http://localhost:1147). Every page redirects to `/login` until you sign
+in with a wallet, the documentation included.
+
+Dashboard pages also need a backend. `.env.example` expects it on `http://127.0.0.1:5001`. For local work, the
+development server of `pryv-tee` needs no storage, Stripe or model account:
+
+```bash
+# in pryv-tee, after make setup
+.venv/bin/python scripts/dev/sealed_local_server.py --stub-providers --port 5001
+```
+
+You can create and revoke keys there and see an empty balance. Everything is kept in memory. Buying credits
+needs Stripe, so paid calls answer `402 insufficient_credits`.
 
 ## Configuration
 
-The placeholder-only [`.env.example`](.env.example) is the source of truth for web configuration. The
-smallest useful local setup is:
+[`.env.example`](.env.example) holds placeholders for every setting, and the
+[configuration reference](docs/CONFIGURATION.md) explains them. The ones a local setup uses:
 
 | Variable | Purpose |
 | --- | --- |
@@ -62,6 +72,7 @@ smallest useful local setup is:
 | `AUTH_ORIGIN` | Trusted platform origin used when verifying wallet sign-in |
 | `AUTH_COOKIE_DOMAIN` | Optional trusted parent domain; blank keeps cookies host-only |
 | `NEXT_PUBLIC_THIRDWEB_CLIENT_ID` | Browser-safe Thirdweb application ID |
+| `THIRDWEB_SECRET_KEY` | Optional server-only key for the server's own calls to Thirdweb |
 | `NEXT_PUBLIC_API_BASE_URL` | Public API origin shown in docs and used by browser API calls |
 | `PRIVATE_API_BASE_URL` | Server-only target for API-key proxy routes |
 | `PRIVATE_MPP_API_BASE_URL` | Server-only target for the MPP playground proxy |
@@ -72,8 +83,8 @@ smallest useful local setup is:
 Variables beginning with `NEXT_PUBLIC_` or `EXPO_PUBLIC_` are embedded in client bundles. Never put
 private keys, provider secrets, database URLs, webhook secrets, or server API tokens in them.
 
-Optional Stripe, World App, database, and analytics integrations are grouped in `.env.example`.
-Analytics is off unless explicitly enabled.
+World App sign-in and Vercel Analytics are optional and off by default. Thirdweb receives the wallet address
+at every sign-in.
 
 ## Architecture
 
@@ -82,7 +93,7 @@ Browser / Expo app
         |
         v
 Next.js App Router
-  |-- public docs and model catalog
+  |-- docs and model catalog (wallet sign-in needed)
   |-- wallet-authenticated dashboard
   |-- /api/v1/* same-origin proxy --------> configured API / TEE
   `-- /api/playground/mpp/* proxy --------> MPP gateway
@@ -113,6 +124,7 @@ Important directories:
 | `pnpm typecheck` | Run TypeScript without emitting files |
 | `pnpm test` | Run fast unit tests |
 | `pnpm test:e2e` | Run the Playwright suites |
+| `pnpm test:tee` | Check against a [local pryv-tee checkout](docs/DEPLOYMENT.md#verify-a-local-pryv-tee-checkout) |
 | `pnpm check` | Run lint, type checking, and unit tests |
 
 The Playwright suites start the app with synthetic configuration. Backend-connected flows should
@@ -130,7 +142,8 @@ URLs outside local development and never receives cookies or tokens from the web
 
 ## MCP
 
-The MCP service is separate from the bearer-key `/v1/*` API. Configure your deployed URL:
+The MCP service is separate from the bearer-key `/v1/*` API, and Pryv's enclave deployment does not run it.
+If you operate one, use its URL:
 
 ```bash
 codex mcp add pryv --url https://mcp.example.com/mcp

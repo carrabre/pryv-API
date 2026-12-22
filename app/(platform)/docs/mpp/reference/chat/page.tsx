@@ -9,52 +9,67 @@ const chatParams = [
     field: 'messages',
     type: 'array',
     required: 'yes',
-    detail: 'OpenAI-style messages. The last message must include text content.',
+    detail: 'OpenAI-style messages. The last one must contain text, at most 4,000 characters.',
+  },
+  {
+    field: 'previewReceipt',
+    type: 'string',
+    required: 'policy',
+    detail:
+      'Exact preview.previewReceipt from an approved, billed preview, valid for 10 minutes. Strict deployments require it. Invalid or expired receipts are rejected on all deployments.',
   },
   {field: 'stream', type: 'boolean', required: 'yes', detail: 'Must be true on MPP chat.'},
-  {field: 'tools', type: 'array', required: 'no', detail: 'Supports web_search.'},
-  {field: 'urls', type: 'array', required: 'no', detail: 'Optional URL grounding list.'},
-  {field: 'pdfs', type: 'array', required: 'no', detail: 'Optional PDF attachments.'},
+  {field: 'tools', type: 'array', required: 'no', detail: 'Only ["web_search"].'},
   {
-    field: 'skipPiiRedaction',
-    type: 'bool/object',
+    field: 'urls',
+    type: 'array',
     required: 'no',
-    detail: 'true or { text, pdf, image }. Alias: skip_pii_redaction.',
+    detail:
+      'Links that Gemini models may open. Other models ignore them, and links that redaction hides are left out.',
   },
+  {field: 'pdfs', type: 'array', required: 'no', detail: 'PDFs as { base64, file_name }.'},
   {
     field: 'piiEntities',
     type: 'array',
     required: 'no',
-    detail: 'Explicit entity list. Alias: pii_entities.',
+    detail:
+      'Replaces the default types: every type you leave out is sent as written. Unknown names return 400. Alias: pii_entities.',
   },
 ] as const
 
 const keyParams = [
-  {field: 'usdAmount', type: 'number', required: 'yes', detail: 'Purchase amount in USD.'},
+  {
+    field: 'usdAmount',
+    type: 'number',
+    required: 'yes',
+    detail: 'Purchase amount in USD, at least 1.',
+  },
   {field: 'name', type: 'string', required: 'no', detail: 'Display name for the new Pryv key.'},
   {
     field: 'rateLimitRpm',
     type: 'number',
     required: 'no',
-    detail: 'Optional key-level RPM override. Alias: rate_limit_rpm.',
+    detail:
+      'Requests per minute. Default 60, normally lowered to 300 at most. Alias: rate_limit_rpm.',
   },
   {
     field: 'rateLimitTpm',
     type: 'number',
     required: 'no',
-    detail: 'Optional key-level TPM override. Alias: rate_limit_tpm.',
+    detail:
+      'Tokens per minute, at least 1,000. Default 100,000, normally lowered to 1,000,000 at most. Alias: rate_limit_tpm.',
   },
   {
     field: 'dailySpendLimitUsd',
     type: 'number',
     required: 'no',
-    detail: 'Optional daily spend cap. Alias: daily_spend_limit_usd.',
+    detail: 'Daily spend cap in USD, above 0. Omit for no cap. Alias: daily_spend_limit_usd.',
   },
   {
     field: 'expiresInDays',
     type: 'number',
     required: 'no',
-    detail: 'Optional relative expiration. Alias: expires_in_days.',
+    detail: 'Whole days until the key expires, at least 1. Alias: expires_in_days.',
   },
 ] as const
 
@@ -77,13 +92,14 @@ const sseEvents = [
   },
 ] as const
 
-const oneShotSnippet = `const preview = await fetch('${apiBaseUrl}/mpp/v1/pii/preview', {
+const oneShotSnippet = `// Without a payment credential both calls answer 402 with a challenge.
+// An MPP client pays and repeats them.
+const preview = await fetch('${apiBaseUrl}/mpp/v1/pii/preview', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({
     model: 'gpt-6.2-sol',
-    messages: [{ role: 'user', content: 'Email me at test@example.com' }],
-    piiEntities: ['EMAIL_ADDRESS']
+    messages: [{ role: 'user', content: 'Email me at test@example.com' }]
   })
 }).then((r) => r.json())
 
@@ -109,7 +125,7 @@ const chatBodySnippet = `{
         {
           "type": "image_url",
           "image_url": {
-            "url": "https://example.com/screenshot.png",
+            "url": "data:image/png;base64,<base64-image>",
             "detail": "high"
           }
         }
@@ -117,10 +133,7 @@ const chatBodySnippet = `{
     }
   ],
   "tools": ["web_search"],
-  "urls": ["https://example.com/context"],
-  "pdfs": [{ "base64": "<base64-pdf>" }],
-  "piiEntities": ["EMAIL_ADDRESS", "US_SSN"],
-  "skipPiiRedaction": { "image": true }
+  "pdfs": [{ "base64": "<base64-pdf>", "file_name": "report.pdf" }]
 }`
 
 const bearerSnippet = `curl ${apiBaseUrl}/v1/chat/completions \\
@@ -186,8 +199,12 @@ export default function MppChatReferencePage() {
           <h2 className='d-h2'>POST /mpp/v1/chat/completions</h2>
           <ParamTable items={chatParams} />
           <div className='mt-5 d-inline-note'>
-            Use <span className='d-mono'>piiEntities</span> for exact entity selection and{' '}
-            <span className='d-mono'>skipPiiRedaction</span> for per-modality bypass control.
+            Leave <span className='d-mono'>piiEntities</span> out to keep the default types.
+            Requests to bypass redaction are rejected. The limits and errors of{' '}
+            <a href='/docs/reference/api/chat' className='underline'>
+              /v1/chat/completions
+            </a>{' '}
+            apply. If the stream fails, an event with an error object arrives.
           </div>
         </div>
         <CodeBlock code={chatBodySnippet} label='Example MPP chat body' />
@@ -200,7 +217,9 @@ export default function MppChatReferencePage() {
           <ParamTable items={keyParams} />
           <div className='mt-5 d-inline-note'>
             Current default bounds are <span className='d-mono'>API_CREDIT_MIN_USD=1.00</span> and{' '}
-            <span className='d-mono'>API_CREDIT_MAX_USD=1000000.00</span> when not overridden.
+            <span className='d-mono'>API_CREDIT_MAX_USD=1000000.00</span> when not overridden. Check
+            every field before you pay: the gateway takes the payment before the service checks the
+            limits and the expiry.
           </div>
         </div>
         <div className='grid gap-6'>
@@ -229,6 +248,13 @@ export default function MppChatReferencePage() {
       </section>
 
       <section className='d-even-section'>
+        <p className='d-detail-muted'>
+          Preview and chat use separate payments. Inspect each 402 challenge and approve each charge
+          explicitly. The dashboard never pays or retries automatically. Use the same payer
+          principal for both requests. Review the returned model, reasoning and content, then
+          include preview.previewReceipt as previewReceipt in the unchanged chat body before
+          authorizing the chat payment. Never log receipts.
+        </p>
         <CodeBlock code={oneShotSnippet} label='One-shot preview and key purchase' />
         <div className='d-panel-lg'>
           <p className='d-kicker'>Session smoke</p>

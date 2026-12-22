@@ -13,12 +13,16 @@
 }
 
 {$DASHBOARD_HOST} {
-	import {$PRYV_EDGE_PROFILE:hybrid_preferred}
+	import {$PRYV_EDGE_PROFILE:hybrid_only}
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
 		X-Content-Type-Options "nosniff"
 		X-Frame-Options "DENY"
 		Referrer-Policy "no-referrer"
+	}
+	# The largest request is a playground call of up to 10 MiB.
+	request_body {
+		max_size 12MB
 	}
 	reverse_proxy 127.0.0.1:1147
 }

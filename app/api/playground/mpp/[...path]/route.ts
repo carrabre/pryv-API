@@ -1,3 +1,4 @@
+import {checkPlaygroundInference} from '@/lib/platform/playground-privacy'
 import {privateUpstream} from '@/lib/platform/private-upstream'
 import {proxyRequestToBackend} from '@/lib/platform/proxy'
 
@@ -73,6 +74,14 @@ async function handleRequest(req: Request, {params}: RouteContext) {
         },
       },
     )
+  }
+  if (
+    resolved.pathname === '/mpp/v1/chat/completions' ||
+    resolved.pathname === '/mpp/v1/pii/preview'
+  ) {
+    const checked = await checkPlaygroundInference(req)
+    if (checked instanceof Response) return checked
+    return proxyToBackend(checked, resolved.pathname)
   }
   return proxyToBackend(req, resolved.pathname)
 }

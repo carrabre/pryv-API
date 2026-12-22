@@ -58,14 +58,6 @@ let nextConfig: NextConfig = {
     minimumCacheTTL: 31536000, // 1 year
     dangerouslyAllowSVG: true,
     contentSecurityPolicy: "default-src 'self'; script-src 'none';",
-    remotePatterns: [
-      {
-        hostname: 'avatar.vercel.sh',
-      },
-      {
-        hostname: 'cdn.jsdelivr.net',
-      },
-    ],
   },
   compress: true,
   eslint: {

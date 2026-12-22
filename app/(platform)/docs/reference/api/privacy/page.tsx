@@ -1,5 +1,8 @@
+import {BulletList} from '@/components/platform/bullet-list'
 import {CodeBlock} from '@/components/platform/code-block'
+import {PiiEntityLists} from '@/components/platform/pii-entity-lists'
 import {getApiBaseUrl} from '@/lib/platform/api-client'
+import {PREVIEW_FEE} from '@/lib/platform/pricing'
 
 const apiBaseUrl = getApiBaseUrl() || 'https://api.example.com'
 
@@ -8,12 +11,26 @@ const previewSnippet = `export async function piiPreview(
   apiKey: string,
   req: any
 ) {
-  return fetchJson(apiBaseUrl, '/v1/pii/preview', {
+  const res = await fetch(\`\${apiBaseUrl}/v1/pii/preview\`, {
     method: 'POST',
-    headers: { Authorization: \`Bearer \${apiKey}\` },
+    headers: {
+      Authorization: \`Bearer \${apiKey}\`,
+      'Content-Type': 'application/json'
+    },
     body: JSON.stringify(req)
   })
+  if (!res.ok) throw new Error(\`preview failed: \${res.status} \${await res.text()}\`)
+  return res.json()
 }`
+
+const redactSnippet = `curl ${apiBaseUrl}/v1/pii/redact \\
+  -H "Authorization: Bearer $PRYV_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "text": "Call Ann Lee at +1 202 555 0102",
+    "csvs": [{ "text": "name,ssn\\nAnn Lee,536-22-1234", "fileName": "staff.csv" }],
+    "includePiiParameters": true
+  }'`
 
 const listModelsSnippet = `curl ${apiBaseUrl}/v1/models \\
   -H "Authorization: Bearer $PRYV_API_KEY"`
@@ -22,16 +39,50 @@ const hybridSnippet = `curl --proto '=https' --tlsv1.3 --tls-max 1.3 --curves X2
   "$PRYV_API_ORIGIN/v1/models" -H "Authorization: Bearer $PRYV_API_KEY"`
 
 const piiExamples = [
-  {title: 'Redact emails only', detail: 'piiEntities: ["EMAIL_ADDRESS"]'},
-  {title: 'Disable image redaction', detail: 'skip_pii_redaction: { image: true }'},
-  {title: 'Blur faces strongly', detail: 'piiConfig.image.faces = { blur: "strong" }'},
+  {
+    title: 'Use the defaults',
+    detail:
+      'Leave piiEntities out. This covers names, contact data, IDs, payment data, links and credentials.',
+  },
+  {
+    title: 'Add a type',
+    detail:
+      'piiEntities: [...defaultTypes, "ORGANIZATION"]. The list replaces the defaults, so ["ORGANIZATION"] alone would send names, cards and passwords as written.',
+  },
+  {
+    title: 'Let Gemini open a link from the message',
+    detail:
+      'Send all default types except URL, and the link in urls. Links in the messages then reach the provider as written.',
+  },
+  {
+    title: 'Find more faces',
+    detail: 'piiConfig.image.faces = { detectionStrength: 1 }',
+  },
 ]
 
 const piiConfigFields = [
-  'image.faces.* (face blur controls)',
-  'piiConfig.text.engine = "model" and piiConfig.text.scoreThreshold',
-  'image.scoreThreshold (OCR and PII strictness)',
-  'pdf.scoreThreshold, pdf.maxPages',
+  'image.scoreThreshold, pdf.scoreThreshold: from 0 to 1, lower is stricter. Above 0.5 counts as 0.5. Outside 0 to 1 returns 400.',
+  'image.faces.detectionStrength: from 0 to 1. Higher finds more faces, and more false ones.',
+  'image.faces.blur: false leaves faces visible. Every face that is found is otherwise filled with one colour, so blurStrength has no effect.',
+  'pdf.maxPages: lowers the limit of 20 pages.',
+  'text.engine: "model" needs an optional package on the server. Without it the request fails with 500. text.scoreThreshold applies to that engine only.',
+  'jsonMode.enabled: true keeps the structure of a JSON prompt. Its labels, such as [NAME], cannot be restored in the answer.',
+]
+
+const missedItems = [
+  'Text: plan with about one value in four or five staying visible. In 286 informal prompts that a reviewer wrote by hand in 21 languages, 456 of 584 values (78%) were hidden, and 95 prompts still showed part of a value. Tidier synthetic prompts give better figures (93.8% of 724 values in 501 prompts).',
+  'Often missed: single first names and cities, names in lower case, plain user names, names inside file names, numbers written as words, and details that identify someone only through their meaning.',
+  'Pictures and PDFs: 11 of 263 values (4.2%) in 39 synthetic pictures stayed readable. Only English text is read, so names in other scripts stay visible. Handwriting and faint text can too.',
+  'Faces: small, masked or turned-away faces can be missed. PDF417, Aztec and Data Matrix codes stay scannable.',
+  'Tables: 6 of 1,111 private cells in 13 synthetic tables stayed visible.',
+  'Too much is hidden as well: 6 of 123 harmless prompts were changed.',
+]
+
+const redactNotes = [
+  'Send at least one of text, images ({ url, detail }), pdfs ({ base64, fileName }) and csvs ({ text, fileName }), plus piiEntities and piiConfig if you need them.',
+  'redacted holds the results as text, images, pdfs and csvs. Pictures come back as PNG or JPEG, PDFs as pages of pictures without a text layer, and tables keep their rows, columns and delimiter.',
+  'The original values are returned as piiParameters only if includePiiParameters is true. Never log them.',
+  'Limits: 4,000 characters of text, 5 images, 3 PDFs, and 5 tables with 200,000 characters together. The sizes of the chat reference apply. A table that is too large returns 413 CSV_TOO_LARGE.',
 ]
 
 export default function ApiPrivacyReferencePage() {
@@ -47,12 +98,29 @@ export default function ApiPrivacyReferencePage() {
           </a>
         </div>
         <p className='d-page-eyebrow'>API privacy</p>
-        <h1 className='mt-3 d-page-title'>PII preview controls and model lookup.</h1>
+        <h1 className='mt-3 d-page-title'>PII controls, preview, redaction and model lookup.</h1>
         <p className='d-lead'>
-          Privacy controls for Bearer-authenticated API calls, including PII config fields and the
-          paid preview helper route.
+          What is redacted by default, what redaction misses, how to tune it, and the two paid
+          routes that never call a model.
         </p>
       </header>
+
+      <section className='d-panel-lg'>
+        <p className='d-kicker'>Redacted types</p>
+        <h2 className='d-h2'>What is replaced before a model provider sees it</h2>
+        <PiiEntityLists />
+      </section>
+
+      <section className='d-panel-lg'>
+        <p className='d-kicker'>What redaction misses</p>
+        <h2 className='d-h2'>Redaction is a filter, not a guarantee.</h2>
+        <p className='mt-3 text-sm text-muted-foreground'>
+          Measured with the default settings in December 2026 on made-up prompts and pictures. Real
+          ones are less tidy, so expect more misses. Use the preview and read it before you send
+          anything sensitive.
+        </p>
+        <BulletList items={missedItems} />
+      </section>
 
       <section className='d-even-section'>
         <div className='d-panel-lg'>
@@ -67,19 +135,41 @@ export default function ApiPrivacyReferencePage() {
             ))}
           </div>
           <div className='mt-5 d-inline-note'>
-            <p className='d-strong-label'>PII config fields</p>
-            <ul className='mt-2 space-y-1'>
+            <p className='d-strong-label'>PII config fields (camelCase or snake_case)</p>
+            <ul className='mt-2 space-y-2'>
               {piiConfigFields.map((field) => (
                 <li key={field}>{field}</li>
               ))}
             </ul>
           </div>
           <p className='mt-4 text-xs text-muted-foreground'>
-            Aliases accepted: pii_entities, pii_config, skipPiiRedaction, no_pii_redaction,
-            noPiiRedaction.
+            You can also use pii_entities and pii_config. The service rejects requests to skip
+            redaction.
+          </p>
+          <p className='mt-4 text-sm text-muted-foreground'>
+            A preview costs {PREVIEW_FEE}. The chat is billed separately, and a failed preview is
+            free. Review the returned provider, modelId, reasoning, context, urls and
+            contentForModel before approving. Copy the exact value of preview.previewReceipt to the
+            top-level previewReceipt field in your chat request within 10 minutes. Keep the same API
+            key, model, messages, reasoning, attachments, tools and privacy settings. Never log the
+            receipt or the PII map. If the service returns 409 preview_required, ask before
+            purchasing another preview.
           </p>
         </div>
         <CodeBlock code={previewSnippet} label='POST /v1/pii/preview' />
+      </section>
+
+      <section className='d-even-section'>
+        <div className='d-panel-lg'>
+          <p className='d-kicker'>Redact without a model</p>
+          <h2 className='d-h2'>POST /v1/pii/redact</h2>
+          <p className='mt-3 text-sm text-muted-foreground'>
+            Returns redacted text, pictures, PDFs and tables and calls no model provider. It costs{' '}
+            {PREVIEW_FEE} per successful request.
+          </p>
+          <BulletList items={redactNotes} />
+        </div>
+        <CodeBlock code={redactSnippet} label='Redact text and a table' />
       </section>
 
       <section className='d-even-section'>
@@ -109,7 +199,8 @@ export default function ApiPrivacyReferencePage() {
         <div className='d-panel'>
           <p className='d-kicker'>Pricing and credits</p>
           <p className='mt-3 text-sm text-muted-foreground'>
-            The configured billing service returns the applicable model price and preview fee.
+            A preview or a redaction costs {PREVIEW_FEE}. No endpoint returns model prices. The
+            ledger on the billing page shows the charge of every request.
           </p>
           <div className='mt-4 d-inline-note'>Balance is stored in microusd (1e-6 USD).</div>
         </div>

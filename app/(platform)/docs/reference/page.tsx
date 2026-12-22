@@ -1,22 +1,42 @@
 import {BulletList} from '@/components/platform/bullet-list'
 import {CodeBlock} from '@/components/platform/code-block'
 import {getApiBaseUrl} from '@/lib/platform/api-client'
+import {PREVIEW_FEE} from '@/lib/platform/pricing'
 
 const apiBaseUrl = getApiBaseUrl() || 'https://api.example.com'
 const platformBaseUrl = (process.env.NEXT_PUBLIC_PLATFORM_URL ?? '').trim().replace(/\/+$/, '')
 
+const mcpUrl = process.env.NEXT_PUBLIC_MCP_URL || 'https://mcp.example.com/mcp'
+
 const envSnippet = `NEXT_PUBLIC_PLATFORM_URL=${platformBaseUrl || '<your-platform-url>'}
 NEXT_PUBLIC_API_BASE_URL=${apiBaseUrl}`
 
-const walletAuthSnippet = `const message = buildWalletAuthMessage({ action: 'create' })
-const { walletAddress, signature } = await signWalletMessage(message)
+const walletAuthSnippet = `import { privateKeyToAccount } from 'viem/accounts'
 
-const body = {
-  walletAddress,
-  message,
-  signature,
-  name: 'Production key'
-}`
+const wallet = privateKeyToAccount(process.env.WALLET_PRIVATE_KEY)
+
+// Sign exactly this format. Actions: create, list, revoke, checkout,
+// balance and ledger. keyId is the key to revoke, otherwise empty.
+const message = [
+  'Pryv API key mgmt',
+  'action=create',
+  'keyId=',
+  \`nonce=\${crypto.randomUUID()}\`,
+  \`ts=\${new Date().toISOString()}\`
+].join(' | ')
+
+const res = await fetch('${apiBaseUrl}/api/v1/keys', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    walletAddress: wallet.address,
+    message,
+    signature: await wallet.signMessage({ message }),
+    name: 'Production key'
+  })
+})
+if (!res.ok) throw new Error(\`\${res.status} \${await res.text()}\`)
+const { api_key } = await res.json() // shown only once`
 
 const referenceLinks = [
   {
@@ -29,12 +49,12 @@ const referenceLinks = [
     href: '/docs/reference/operations',
     label: 'Operations',
     value: 'errors, limits, security',
-    detail: 'Error envelopes, rate-limit headers, retry guidance, telemetry, and key handling.',
+    detail: 'Error envelopes, rate-limit headers, retry guidance, and key handling.',
   },
   {
     href: '/docs/mcp',
     label: 'MCP',
-    value: 'mcp.example.com/mcp',
+    value: mcpUrl.replace(/^https?:\/\//, ''),
     detail: 'Remote OAuth-backed MCP setup for Codex and compatible clients.',
   },
   {
@@ -58,10 +78,11 @@ const environmentItems = [
 const keyConcepts = [
   {label: 'userId', detail: 'Salted hash of a wallet address.'},
   {label: 'Credits unit', detail: 'Balance values may be returned in microusd (1e-6 USD).'},
-  {label: 'Preview cost', detail: 'Read the current preview fee from the deployed service.'},
+  {label: 'Preview cost', detail: `${PREVIEW_FEE} for each successful preview or redaction.`},
   {
     label: 'Pricing',
-    detail: 'The deployed billing service defines model prices, fees, and adjustments.',
+    detail:
+      'The deployed billing service sets model prices. No endpoint returns them. The ledger shows the charge of every request.',
   },
 ]
 
@@ -149,7 +170,8 @@ export default function ApiReferencePage() {
           </div>
           <p className='d-muted-sm'>
             Wallet auth fields can be passed in query params for GET requests or JSON body for POST
-            and DELETE requests.
+            and DELETE requests. Each signature works once and within 5 minutes. API keys work on
+            /v1/* only, and every other route refuses them.
           </p>
           <BulletList
             items={jobs}

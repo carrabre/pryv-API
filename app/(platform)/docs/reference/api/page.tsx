@@ -1,3 +1,5 @@
+import {PREVIEW_FEE} from '@/lib/platform/pricing'
+
 const endpoints = [
   {method: 'GET', path: '/v1/models', auth: 'Bearer', note: 'List available models'},
   {method: 'GET', path: '/v1/models/{id}', auth: 'Bearer', note: 'Model details'},
@@ -7,8 +9,29 @@ const endpoints = [
     auth: 'Bearer',
     note: 'Chat completions, including SSE when stream=true',
   },
-  {method: 'POST', path: '/v1/pii/preview', auth: 'Bearer', note: 'Paid PII preview'},
+  {
+    method: 'GET',
+    path: '/v1/chat/completions/capabilities',
+    auth: 'Public',
+    note: 'Request fields, image size limit, and default and additional PII types',
+  },
+  {
+    method: 'POST',
+    path: '/v1/pii/preview',
+    auth: 'Bearer',
+    note: `What a chat request would send, ${PREVIEW_FEE} each`,
+  },
+  {
+    method: 'POST',
+    path: '/v1/pii/redact',
+    auth: 'Bearer',
+    note: `Redacted text, pictures, PDFs and tables without a model, ${PREVIEW_FEE} each`,
+  },
+  {method: 'GET', path: '/api/v1/keys', auth: 'Wallet', note: 'List API keys'},
+  {method: 'POST', path: '/api/v1/keys', auth: 'Wallet', note: 'Create an API key'},
+  {method: 'DELETE', path: '/api/v1/keys/{id}', auth: 'Wallet', note: 'Revoke an API key'},
   {method: 'GET', path: '/api/v1/billing/credit-packs', auth: 'Public', note: 'List credit packs'},
+  {method: 'POST', path: '/api/v1/billing/checkout', auth: 'Wallet', note: 'Buy credits'},
   {method: 'GET', path: '/api/v1/billing/balance', auth: 'Wallet', note: 'Credits balance'},
   {method: 'GET', path: '/api/v1/billing/ledger', auth: 'Wallet', note: 'Usage ledger'},
   {
@@ -34,15 +57,15 @@ const referenceCards = [
   },
   {
     href: '/docs/reference/api/privacy',
-    label: 'PII preview',
-    value: '/v1/pii/preview',
-    detail: 'Privacy controls, aliases, PII config fields, and preview sample code.',
+    label: 'PII preview and redaction',
+    value: '/v1/pii/*',
+    detail: 'Redacted types, what redaction misses, PII config fields, and sample code.',
   },
 ]
 
 const implementationNotes = [
   'GET /v1/models returns the models available to your API key. Cache for hours.',
-  'Read model prices and preview fees from the deployed service.',
+  `A preview or redaction costs ${PREVIEW_FEE}. No endpoint returns model prices: the ledger shows the charge of every request.`,
   'Balances may be returned in microusd (1e-6 USD).',
 ]
 

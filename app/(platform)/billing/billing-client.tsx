@@ -112,7 +112,6 @@ function BillingContent() {
   useEffect(() => {
     setBalanceMicrousd(null)
     setLedgerEntries([])
-    setCreditPacks([])
   }, [account?.address, canUseApi])
 
   const handleCheckout = useCallback(async () => {

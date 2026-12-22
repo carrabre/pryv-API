@@ -1,6 +1,8 @@
 import {BulletList} from '@/components/platform/bullet-list'
 import {CodeBlock} from '@/components/platform/code-block'
 import {PageHeader} from '@/components/platform/page-header'
+import {PiiEntityLists} from '@/components/platform/pii-entity-lists'
+import {additionalPiiEntities, defaultPiiEntities} from '@/lib/platform/pii-entities'
 
 export const metadata = {
   title: 'Pryv MCP reference',
@@ -18,8 +20,7 @@ const piiSnippet = `{
       "role": "user",
       "content": "Contact me at user@example.com or +1 202 555 0102"
     }
-  ],
-  "piiEntities": ["EMAIL_ADDRESS", "PHONE_NUMBER"]
+  ]
 }`
 
 const resourceRows = [
@@ -44,6 +45,11 @@ const toolRows = [
     detail: 'Builds a Pryv PII-redaction preview without sending the prompt to the model provider.',
   },
   {
+    name: 'agent.command',
+    detail:
+      'Sends an instruction, and the files you attach, to a model as a coding task: plan, write_code, review_code, explain_code, generate_patch or debug. Both are redacted first. There is no preview, and deployments that require one refuse it.',
+  },
+  {
     name: 'account.status',
     detail:
       'Returns current Pryv subscription status and access information for the signed-in user.',
@@ -53,72 +59,13 @@ const toolRows = [
 const piiControlRows = [
   {
     name: 'piiEntities',
-    detail: 'Select the exact entity types you want Pryv to detect and redact for this request.',
-  },
-  {
-    name: 'skipPiiRedaction',
     detail:
-      'Bypass redaction entirely or per modality with true/false or { text?: boolean, pdf?: boolean, image?: boolean }.',
-  },
-  {
-    name: 'noPiiRedaction',
-    detail:
-      'Legacy boolean bypass flag that still exists for compatibility with current Pryv request paths.',
+      'The types to redact. Leave it out to use the default list. Your own list replaces it, so naming two types switches all others off.',
   },
   {
     name: 'piiConfig',
-    detail: 'Advanced tuning object for jsonMode plus image, pdf, and preview redaction behavior.',
+    detail: 'Advanced tuning of jsonMode, image and pdf redaction. See the API privacy reference.',
   },
-]
-
-const piiDefaultEntityTypes = [
-  'CREDIT_CARD',
-  'CRYPTO',
-  'EMAIL_ADDRESS',
-  'IBAN_CODE',
-  'IP_ADDRESS',
-  'PHONE_NUMBER',
-  'MEDICAL_LICENSE',
-  'US_BANK_NUMBER',
-  'US_DRIVER_LICENSE',
-  'US_ITIN',
-  'US_PASSPORT',
-  'US_SSN',
-  'US_EIN',
-  'UK_NHS',
-  'UK_NINO',
-  'ADDRESS',
-  'CREDIT_CARD_LAST4',
-  'RECEIPT_NUMBER',
-]
-
-const piiAdditionalEntityTypes = [
-  'DATE',
-  'DATE_TIME',
-  'LOCATION',
-  'NRP',
-  'PERSON',
-  'URL',
-  'ES_NIF',
-  'ES_NIE',
-  'IT_FISCAL_CODE',
-  'IT_DRIVER_LICENSE',
-  'IT_VAT_CODE',
-  'IT_PASSPORT',
-  'IT_IDENTITY_CARD',
-  'PL_PESEL',
-  'SG_NRIC_FIN',
-  'SG_UEN',
-  'AU_ABN',
-  'AU_ACN',
-  'AU_TFN',
-  'AU_MEDICARE',
-  'IN_PAN',
-  'IN_AADHAAR',
-  'IN_VEHICLE_REGISTRATION',
-  'IN_VOTER',
-  'IN_PASSPORT',
-  'FI_PERSONAL_IDENTITY_CODE',
 ]
 
 const troubleshootingItems = [
@@ -139,10 +86,6 @@ function InfoRows({items}: {items: readonly {name: string; detail: string}[]}) {
       ))}
     </div>
   )
-}
-
-function EntityPills({items}: {items: readonly string[]}) {
-  return <p className='doc-code-list'>{items.join(', ')}</p>
 }
 
 export default function PryvMcpReferencePage() {
@@ -191,32 +134,18 @@ export default function PryvMcpReferencePage() {
         <div className='d-panel-lg'>
           <p className='d-kicker'>PII redaction coverage</p>
           <h2 className='d-h2'>
-            Pryv currently advertises 44 redactable PII entity types through MCP.
+            Pryv detects {defaultPiiEntities.length + additionalPiiEntities.length} types of
+            personal data, {defaultPiiEntities.length} of them by default.
           </h2>
           <p className='mt-3 text-sm text-muted-foreground'>
-            These identifiers come from the same capabilities payload exposed at{' '}
-            <span className='d-mono'>pryv://capabilities</span>. If you omit{' '}
-            <span className='d-mono'>piiEntities</span>, Pryv falls back to the default set. If you
-            include it, you can narrow redaction to the exact entity types you want to scrub from a
-            request.
+            <span className='d-mono'>pryv://capabilities</span> returns the same lists. Redaction
+            misses some values: the{' '}
+            <a href='/docs/reference/api/privacy' className='underline'>
+              API privacy reference
+            </a>{' '}
+            has measured rates.
           </p>
-          <div className='mt-6 grid gap-4 xl:grid-cols-2'>
-            <div className='doc-loose-note'>
-              <p className='d-eyebrow'>Default entity types</p>
-              <p className='mt-2 text-xs text-muted-foreground'>
-                Used automatically when you do not send <span className='d-mono'>piiEntities</span>.
-              </p>
-              <EntityPills items={piiDefaultEntityTypes} />
-            </div>
-            <div className='doc-loose-note'>
-              <p className='d-eyebrow'>Additional supported types</p>
-              <p className='mt-2 text-xs text-muted-foreground'>
-                Available when you explicitly request them in{' '}
-                <span className='d-mono'>piiEntities</span>.
-              </p>
-              <EntityPills items={piiAdditionalEntityTypes} />
-            </div>
-          </div>
+          <PiiEntityLists />
         </div>
       </section>
 

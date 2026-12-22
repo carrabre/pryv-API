@@ -7,6 +7,7 @@ import {
   WORLDCOIN_VERIFIED_TTL_SECONDS,
 } from '@/lib/worldcoin/cookies'
 import {deriveCookieDomainFromHostname} from '@/lib/auth/cookie-domain'
+import {readSignInBody} from '@/lib/auth/request-body'
 import {PROD} from '@/lib/runtime'
 
 type CompleteAuthRequest = {
@@ -39,8 +40,9 @@ function readCookieValue(cookieHeader: string | null, cookieName: string) {
 
 export async function POST(request: Request) {
   try {
-    const body = (await request.json()) as CompleteAuthRequest
-    const {walletPayload, verifyPayload, nonce} = body ?? {}
+    const body = await readSignInBody(request)
+    if (body instanceof Response) return body
+    const {walletPayload, verifyPayload, nonce} = (body ?? {}) as CompleteAuthRequest
 
     if (!walletPayload || !verifyPayload || !nonce) {
       return Response.json({error: 'Missing parameters'}, {status: 400})

@@ -23,9 +23,8 @@ Maintainers may remove, edit, or reject comments, commits, code, issues, and oth
 that do not align with this code of conduct. They may temporarily or permanently ban participants
 for behavior they consider inappropriate, threatening, offensive, or harmful.
 
-Report conduct concerns privately to the maintainers. If no private contact channel is listed, use
-the repository's private vulnerability reporting form and label the report as a code-of-conduct
-matter. Reports will be reviewed confidentially and fairly.
+Report conduct concerns privately to the contact in [SECURITY.md](SECURITY.md) and label the report as
+a code-of-conduct matter. Reports will be reviewed confidentially and fairly.
 
 ## Attribution
 

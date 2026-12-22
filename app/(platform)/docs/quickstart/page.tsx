@@ -1,7 +1,9 @@
 import {CodeBlock} from '@/components/platform/code-block'
 import {getApiBaseUrl} from '@/lib/platform/api-client'
+import {PREVIEW_FEE} from '@/lib/platform/pricing'
 
 const apiBaseUrl = getApiBaseUrl() || 'https://api.example.com'
+const mcpUrl = process.env.NEXT_PUBLIC_MCP_URL || 'https://mcp.example.com/mcp'
 
 const helloWorldSnippet = `const apiKey = process.env.PRYV_API_KEY
 
@@ -18,13 +20,13 @@ const res = await fetch('${apiBaseUrl}/v1/chat/completions', {
   })
 })
 
+if (!res.ok) throw new Error(\`\${res.status} \${await res.text()}\`)
 const data = await res.json()
 console.log(data.choices[0].message.content)`
 
 const quickstartSteps = [
-  'Set NEXT_PUBLIC_API_BASE_URL and NEXT_PUBLIC_PLATFORM_URL.',
+  'Buy credits on the billing page and wait for the balance to update.',
   'Create an API key (shown once).',
-  'Buy credits with usdAmount and wait for balance to update.',
   'Call /v1/chat/completions with Bearer auth.',
   'Handle 402 insufficient_credits and 429 rate limits.',
 ]
@@ -34,6 +36,7 @@ const playgroundSteps = [
   'Paste a freshly created API key.',
   'Pick a model and prompt.',
   'Toggle stream to test SSE responses.',
+  `Request a preview (${PREVIEW_FEE}), check what would be sent, and approve the chat.`,
   'Inspect raw responses and status codes.',
 ]
 
@@ -101,9 +104,9 @@ export default function DocsQuickstartPage() {
             Need Pryv in Codex or another MCP client?
           </h3>
           <p className='mt-2 text-sm leading-6 text-muted-foreground'>
-            A configured Pryv MCP deployment lives at{' '}
-            <span className='d-mono'>https://mcp.example.com/mcp</span> and uses OAuth. Pryv Bearer
-            API keys are still only for <span className='d-mono'>/v1/*</span>.
+            A configured Pryv MCP deployment lives at <span className='d-mono'>{mcpUrl}</span> and
+            uses OAuth. Pryv Bearer API keys are still only for{' '}
+            <span className='d-mono'>/v1/*</span>.
           </p>
           <a href='/docs/mcp' className='doc-action-outline-sm'>
             Open MCP guide

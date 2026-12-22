@@ -1,7 +1,10 @@
 import {BulletList} from '@/components/platform/bullet-list'
 
+const mcpUrl = process.env.NEXT_PUBLIC_MCP_URL || 'https://mcp.example.com/mcp'
+const mcpAddress = mcpUrl.replace(/^https?:\/\//, '')
+
 const mppGuideNotes = [
-  'Free discovery routes under /mpp/v1/*.',
+  'Free discovery routes under /mpp/v1/*, where the gateway is deployed.',
   'One-shot paid preview and API-key purchase routes.',
   'Streaming-only Tempo session chat with payment-specific SSE events.',
 ]
@@ -42,11 +45,11 @@ const surfaceCards = [
   {
     label: 'HTTP API',
     value: '/v1/*',
-    detail: 'Bearer-key calls for chat, models, and PII preview.',
+    detail: 'Bearer-key calls for chat, models, PII preview, and redaction.',
   },
   {
     label: 'MCP',
-    value: 'mcp.example.com/mcp',
+    value: mcpAddress,
     detail: 'OAuth remote tool access for Codex and MCP clients.',
   },
   {
@@ -78,7 +81,7 @@ const startCards = [
   {
     href: '/docs/mcp',
     label: 'MCP',
-    value: 'mcp.example.com/mcp',
+    value: mcpAddress,
     detail: 'Remote OAuth access for Codex and other MCP clients.',
   },
 ]
