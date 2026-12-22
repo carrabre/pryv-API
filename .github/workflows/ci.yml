@@ -53,3 +53,39 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium firefox webkit
       - run: pnpm test:transport
+
+  backend:
+    name: Against the backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    container: python:3.12-trixie # its OpenSSL has the hybrid key exchange that a strict backend insists on
+    env:
+      PRYV_TEE_ROOT: ${{ github.workspace }}/pryv-tee
+      PII_LOCAL_MODEL: "off"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: pryv-API
+      - uses: actions/checkout@v4
+        with:
+          repository: carrabre/pryv-tee
+          path: pryv-tee
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: pryv-API/package.json
+      - name: Install the backend
+        working-directory: pryv-tee
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends tesseract-ocr libimage-exiftool-perl ffmpeg libgl1
+          python -m venv .venv
+          .venv/bin/pip install -q -r requirements.txt
+          .venv/bin/python -m spacy download en_core_web_md -q
+      - name: Models, redaction types, limits, prices and TLS agree with the backend
+        working-directory: pryv-API
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm test:tee
