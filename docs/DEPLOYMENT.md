@@ -85,7 +85,11 @@ a TLS alert. `go run scripts/tlscheck/main.go "https://$STAGING_HOST" require` (
 four checks. With `prefer` it checks a compatibility origin.
 
 Check every HTTPS upstream for hybrid support before rollout. A classical-only service will
-be unreachable. `PRYV_TLS_MODE=prefer` permits unpinned HTTP loopback in development only.
+be unreachable. The policy above ends at the API. What the API opens itself are further hops: a
+[strict enclave](https://github.com/carrabre/pryv-tee/blob/main/docs/NITRO_DEPLOYMENT.md#outgoing-connections)
+demands the hybrid group from the model providers and Stripe (all accepted it on 22 December 2026), but
+not yet from the interface of its storage provider, which carries ids and the storage token, never prompts
+or files. `PRYV_TLS_MODE=prefer` permits unpinned HTTP loopback in development only.
 When an upstream is a Nitro enclave, set its `PRIVATE_*_TLS_SPKI_PIN` (`docs/CONFIGURATION.md`): the
 pin is what keeps the enclave's parent server from answering with a certificate of its own.
 An upstream TLS failure produces a 502 and the
