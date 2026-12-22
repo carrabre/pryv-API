@@ -31,13 +31,15 @@ license metadata is restricted or absent. They are transitive dependencies of th
 Thirdweb wallet client. This repository must not be described as an entirely permissive dependency
 stack until that issue is resolved.
 
-An earlier `pnpm audit --prod` run reported no critical or high-severity advisory. That is out of date: on
-22 December 2026 the OSV database listed 191 advisories for the production packages, all but a few of them
-below `thirdweb`. Repeat the audit and decide about the Thirdweb path before a release.
+CI fails on every high or critical advisory in the production packages, except those that
+`scripts/check-advisories.mjs` accepts with a reason and an end date. On 22 December 2026 the website had
+two of them left, in zod 3 and in a package that nothing loads; the others are in the Expo tools of
+`mobile/`. Look at each reason again before a release.
 
 Run immediately before release:
 
 ```bash
+node scripts/check-advisories.mjs
 pnpm audit --prod
 pnpm licenses list --prod --json
 ```
