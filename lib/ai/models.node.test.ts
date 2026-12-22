@@ -20,12 +20,16 @@ test('canonical API model catalog matches the Pryv backend contract', () => {
       'gpt-6.1-terra',
       'gpt-6-luna',
       'claude-fable-5-2',
+      'claude-opus-5-6',
       'claude-opus-5-5',
+      'claude-sonnet-5-6',
       'claude-sonnet-5-5',
       'claude-haiku-5-5',
       'gemini-4-carbon',
       'gemini-4-neon',
+      'gemini-helium',
       'gemini-4-hydrogen',
+      'gemini-3.5-flash-lite',
       'grok-4.7',
       'grok-4.3',
     ].sort(),
@@ -33,10 +37,10 @@ test('canonical API model catalog matches the Pryv backend contract', () => {
 
   assert.equal(DEFAULT_CHAT_MODEL, 'gpt-6.2-sol')
   assert.equal(getModel('gpt-6.2-sol').name, 'GPT 6.2 Sol')
-  assert.equal(getModel('claude-opus-5-5').name, 'Claude Opus 5.5')
+  assert.equal(getModel('claude-opus-5-6').name, 'Claude Opus 5.6')
   assert.equal(supportsWebSearch('gpt-6.2-sol'), true)
-  assert.equal(supportsWebSearch('claude-sonnet-5-5'), true)
-  assert.equal(supportsWebSearch('claude-opus-5-5'), true)
+  assert.equal(supportsWebSearch('claude-sonnet-5-6'), true)
+  assert.equal(supportsWebSearch('claude-opus-5-6'), true)
   assert.equal(supportsPdf('grok-4.3'), true)
 
   for (const model of chatModels) {
@@ -54,17 +58,16 @@ test('canonical API model catalog matches the Pryv backend contract', () => {
     'xhigh',
     'max',
   ])
-  assert.deepEqual(getSupportedReasoningEfforts('gemini-4-carbon'), [
-    'none',
-    'low',
-    'medium',
-    'high',
-  ])
+  assert.deepEqual(getSupportedReasoningEfforts('gemini-4-carbon'), ['low', 'medium', 'high'])
+  // 'none' sends no setting and the model still thinks, so it is not offered as an effort.
+  assert.ok(
+    !chatModels.some((model) => (model.reasoningEfforts as readonly string[]).includes('none')),
+  )
 })
 
 test('legacy model ids normalize to the canonical API catalog', () => {
-  assert.equal(resolveModelId('gpt-5.6'), 'gpt-6.3-astra')
-  assert.equal(resolveModelId('gpt-5.5'), 'gpt-6.3-astra')
+  assert.equal(resolveModelId('gpt-5.6'), 'gpt-6.2-sol')
+  assert.equal(resolveModelId('gpt-5.5'), 'gpt-6.2-sol')
   assert.equal(resolveModelId('gpt-5.5-pro'), 'gpt-6.3-astra')
   assert.equal(resolveModelId('gpt-5.1'), 'gpt-6.2-sol')
   assert.equal(resolveModelId('gpt-5.2'), 'gpt-6.2-sol')
@@ -72,13 +75,14 @@ test('legacy model ids normalize to the canonical API catalog', () => {
   assert.equal(resolveModelId('gpt-5.4'), 'gpt-6.2-sol')
   assert.equal(resolveModelId('gpt-5.4-pro'), 'gpt-6.2-sol')
   assert.equal(resolveModelId('gpt-5.6-luna'), 'gpt-6-luna')
-  assert.equal(resolveModelId('gemini-2.5-pro'), 'gemini-4-neon')
-  assert.equal(resolveModelId('gemini-3.1-pro-preview'), 'gemini-4-neon')
-  assert.equal(resolveModelId('gemini-3-flash-preview'), 'gemini-4-hydrogen')
+  assert.equal(resolveModelId('gemini-2.5-pro'), 'gemini-helium')
+  assert.equal(resolveModelId('gemini-3.1-pro-preview'), 'gemini-helium')
+  assert.equal(resolveModelId('gemini-3-flash-preview'), 'gemini-3.5-flash-lite')
   assert.equal(resolveModelId('claude-opus-5'), 'claude-opus-5-5')
   assert.equal(resolveModelId('claude-sonnet-5'), 'claude-sonnet-5-5')
   assert.equal(resolveModelId('claude-fable-5'), 'claude-fable-5-2')
   assert.equal(resolveModelId('claude-sonnet-4-6'), 'claude-sonnet-5-5')
+  assert.equal(resolveModelId('claude-sonnet-4-5'), 'claude-sonnet-5-6')
   assert.equal(resolveModelId('claude-opus-4-7'), 'claude-opus-5-5')
   assert.equal(resolveModelId('claude-opus-4-6'), 'claude-opus-5-5')
   assert.equal(resolveModelId('grok-4.6'), 'grok-4.7')

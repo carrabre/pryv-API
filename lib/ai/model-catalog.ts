@@ -12,13 +12,15 @@ interface BasicModelInfo {
   devOnly: boolean
 }
 
-export type ReasoningEffort = 'none' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+// 'none' is accepted by the API and means no setting, so no model lists it.
+export type ReasoningEffort = 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 
 interface ModelInfo extends BasicModelInfo {
   supportsVision: boolean
   supportsPdf: boolean
   supportsWebSearch: boolean
   reasoningEfforts: readonly ReasoningEffort[]
+  /** What the provider uses when a request names no effort. */
   defaultReasoningEffort: ReasoningEffort
 }
 
@@ -44,7 +46,7 @@ export const Models = {
     supportsVision: true,
     supportsPdf: true,
     supportsWebSearch: true,
-    reasoningEfforts: ['none', 'low', 'medium', 'high', 'xhigh'] as const,
+    reasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max'] as const,
     defaultReasoningEffort: 'medium',
   },
   'gpt-6.1-terra': {
@@ -56,7 +58,7 @@ export const Models = {
     supportsVision: true,
     supportsPdf: true,
     supportsWebSearch: true,
-    reasoningEfforts: ['none', 'low', 'medium', 'high', 'xhigh'] as const,
+    reasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max'] as const,
     defaultReasoningEffort: 'medium',
   },
   'gpt-6-luna': {
@@ -68,7 +70,7 @@ export const Models = {
     supportsVision: true,
     supportsPdf: true,
     supportsWebSearch: true,
-    reasoningEfforts: ['none', 'low', 'medium', 'high', 'xhigh'] as const,
+    reasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max'] as const,
     defaultReasoningEffort: 'medium',
   },
   'claude-fable-5-2': {
@@ -80,32 +82,56 @@ export const Models = {
     supportsVision: true,
     supportsPdf: true,
     supportsWebSearch: true,
-    reasoningEfforts: ['none', 'low', 'medium', 'high', 'xhigh', 'max'] as const,
-    defaultReasoningEffort: 'medium',
+    reasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max'] as const,
+    defaultReasoningEffort: 'high',
   },
-  'claude-opus-5-5': {
-    id: 'claude-opus-5-5',
-    name: 'Claude Opus 5.5',
+  'claude-opus-5-6': {
+    id: 'claude-opus-5-6',
+    name: 'Claude Opus 5.6',
     description: "Anthropic's flagship deep reasoning model",
     provider: 'anthropic',
     devOnly: false,
     supportsVision: true,
     supportsPdf: true,
     supportsWebSearch: true,
-    reasoningEfforts: ['none', 'low', 'medium', 'high', 'xhigh', 'max'] as const,
+    reasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max'] as const,
     defaultReasoningEffort: 'medium',
   },
-  'claude-sonnet-5-5': {
-    id: 'claude-sonnet-5-5',
-    name: 'Claude Sonnet 5.5',
-    description: "Anthropic's high-throughput multimodal model",
+  'claude-opus-5-5': {
+    id: 'claude-opus-5-5',
+    name: 'Claude Opus 5.5',
+    description: "Anthropic's previous Opus model",
     provider: 'anthropic',
     devOnly: false,
     supportsVision: true,
     supportsPdf: true,
     supportsWebSearch: true,
-    reasoningEfforts: ['none', 'low', 'medium', 'high', 'xhigh', 'max'] as const,
+    reasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max'] as const,
     defaultReasoningEffort: 'medium',
+  },
+  'claude-sonnet-5-6': {
+    id: 'claude-sonnet-5-6',
+    name: 'Claude Sonnet 5.6',
+    description: "Anthropic's balance of speed and intelligence",
+    provider: 'anthropic',
+    devOnly: false,
+    supportsVision: true,
+    supportsPdf: true,
+    supportsWebSearch: true,
+    reasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max'] as const,
+    defaultReasoningEffort: 'medium',
+  },
+  'claude-sonnet-5-5': {
+    id: 'claude-sonnet-5-5',
+    name: 'Claude Sonnet 5.5',
+    description: "Anthropic's previous Sonnet model",
+    provider: 'anthropic',
+    devOnly: false,
+    supportsVision: true,
+    supportsPdf: true,
+    supportsWebSearch: true,
+    reasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max'] as const,
+    defaultReasoningEffort: 'high',
   },
   'claude-haiku-5-5': {
     id: 'claude-haiku-5-5',
@@ -116,7 +142,7 @@ export const Models = {
     supportsVision: true,
     supportsPdf: true,
     supportsWebSearch: true,
-    reasoningEfforts: ['none', 'low', 'medium', 'high', 'xhigh', 'max'] as const,
+    reasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max'] as const,
     defaultReasoningEffort: 'medium',
   },
   'gemini-4-carbon': {
@@ -128,7 +154,7 @@ export const Models = {
     supportsVision: true,
     supportsPdf: true,
     supportsWebSearch: true,
-    reasoningEfforts: ['none', 'low', 'medium', 'high'] as const,
+    reasoningEfforts: ['low', 'medium', 'high'] as const,
     defaultReasoningEffort: 'medium',
   },
   'gemini-4-neon': {
@@ -140,20 +166,44 @@ export const Models = {
     supportsVision: true,
     supportsPdf: true,
     supportsWebSearch: true,
-    reasoningEfforts: ['none', 'low', 'medium', 'high', 'xhigh'] as const,
-    defaultReasoningEffort: 'medium',
+    reasoningEfforts: ['low', 'medium', 'high', 'xhigh'] as const,
+    defaultReasoningEffort: 'high',
   },
-  'gemini-4-hydrogen': {
-    id: 'gemini-4-hydrogen',
-    name: 'Gemini 4 Hydrogen',
-    description: "Google's fast low-latency model",
+  'gemini-helium': {
+    id: 'gemini-helium',
+    name: 'Gemini Helium',
+    description: "Google's fast multimodal model",
     provider: 'google',
     devOnly: false,
     supportsVision: true,
     supportsPdf: true,
     supportsWebSearch: true,
-    reasoningEfforts: ['none', 'low', 'medium', 'high', 'xhigh'] as const,
-    defaultReasoningEffort: 'medium',
+    reasoningEfforts: ['minimal', 'low', 'medium', 'high', 'xhigh'] as const,
+    defaultReasoningEffort: 'high',
+  },
+  'gemini-4-hydrogen': {
+    id: 'gemini-4-hydrogen',
+    name: 'Gemini 4 Hydrogen',
+    description: "Google's previous fast model",
+    provider: 'google',
+    devOnly: false,
+    supportsVision: true,
+    supportsPdf: true,
+    supportsWebSearch: true,
+    reasoningEfforts: ['low', 'medium', 'high', 'xhigh'] as const,
+    defaultReasoningEffort: 'high',
+  },
+  'gemini-3.5-flash-lite': {
+    id: 'gemini-3.5-flash-lite',
+    name: 'Gemini 3.5 Flash-Lite',
+    description: "Google's lowest-cost model",
+    provider: 'google',
+    devOnly: false,
+    supportsVision: true,
+    supportsPdf: true,
+    supportsWebSearch: true,
+    reasoningEfforts: ['minimal', 'low', 'medium', 'high'] as const,
+    defaultReasoningEffort: 'minimal',
   },
   'grok-4.7': {
     id: 'grok-4.7',
@@ -164,8 +214,8 @@ export const Models = {
     supportsVision: true,
     supportsPdf: true,
     supportsWebSearch: true,
-    reasoningEfforts: ['none', 'low', 'medium', 'high', 'xhigh'] as const,
-    defaultReasoningEffort: 'medium',
+    reasoningEfforts: ['low', 'medium', 'high', 'xhigh'] as const,
+    defaultReasoningEffort: 'high',
   },
   'grok-4.3': {
     id: 'grok-4.3',
@@ -176,8 +226,8 @@ export const Models = {
     supportsVision: true,
     supportsPdf: true,
     supportsWebSearch: true,
-    reasoningEfforts: ['none', 'low', 'medium', 'high', 'xhigh'] as const,
-    defaultReasoningEffort: 'medium',
+    reasoningEfforts: ['low', 'medium', 'high', 'xhigh'] as const,
+    defaultReasoningEffort: 'low',
   },
 } as const satisfies Record<string, ModelInfo>
 

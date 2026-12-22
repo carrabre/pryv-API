@@ -58,6 +58,7 @@ const groupedModelOptions = providerOrder
 
 const reasoningLabels: Record<ReasoningEffort, string> = {
   none: 'None',
+  minimal: 'Minimal',
   low: 'Low',
   medium: 'Medium',
   high: 'High',
