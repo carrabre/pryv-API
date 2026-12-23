@@ -4,6 +4,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # A malicious release is mostly found within days. Security updates do not wait.
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 10
     groups:
       production-minor-patch:
@@ -20,3 +23,5 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7
