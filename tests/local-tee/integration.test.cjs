@@ -67,7 +67,7 @@ test('dashboard client with the local pryv-tee checkout', {timeout: 180000}, asy
         PYTHON_DOTENV_DISABLED: '1',
         AWS_EC2_METADATA_DISABLED: 'true',
         PRYV_ENV: 'test',
-        SKIP_TESSERACT_CHECK: '1',
+        SKIP_PICTURE_CHECK: '1',
         API_CREDIT_PRICE_ID_10: 'synthetic-price',
         NITRO_TLS_PROFILE: profile,
         OPENSSL_CONF: join(root, 'deployment/nitro/tls', `${profile}.cnf`),
