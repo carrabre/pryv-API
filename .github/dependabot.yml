@@ -12,6 +12,10 @@ updates:
       development-minor-patch:
         dependency-type: development
         update-types: [minor, patch]
+    # A major version needs a decision and work by hand. Fixes for advisories are not affected.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
