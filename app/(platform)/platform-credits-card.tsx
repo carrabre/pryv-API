@@ -4,6 +4,7 @@ import {useEffect, useState} from 'react'
 import {useActiveAccount} from 'thirdweb/react'
 import {getApiBaseUrl} from '@/lib/platform/api-client'
 import {getCreditsBalance} from '@/lib/platform/client'
+import {subscribeCreditsBalance} from '@/lib/platform/credits-sync'
 
 const currencyFormatter = new Intl.NumberFormat('en-US', {
   style: 'currency',
@@ -24,28 +25,44 @@ export function PlatformCreditsCard() {
   const [balanceError, setBalanceError] = useState<string | null>(null)
 
   useEffect(() => {
+    setBalanceMicrousd(null)
+    setLastUpdatedAt(null)
+    setBalanceError(null)
+    setLoadingBalance(false)
+  }, [account?.address, canUseApi])
+
+  useEffect(() => {
     if (!account || !canUseApi) return
+    let cancelled = false
+
+    const unsubscribe = subscribeCreditsBalance(account.address, (nextBalance) => {
+      if (cancelled) return
+      setBalanceMicrousd(nextBalance)
+      setBalanceError(null)
+      setLastUpdatedAt(Date.now())
+    })
 
     void (async () => {
       setLoadingBalance(true)
       setBalanceError(null)
       try {
         const result = await getCreditsBalance(apiBaseUrl, account)
+        if (cancelled) return
         setBalanceMicrousd(result.balanceMicrousd)
         setLastUpdatedAt(Date.now())
       } catch (err) {
+        if (cancelled) return
         setBalanceError(err instanceof Error ? err.message : 'Failed to load credits.')
       } finally {
-        setLoadingBalance(false)
+        if (!cancelled) setLoadingBalance(false)
       }
     })()
-  }, [account, apiBaseUrl, canUseApi])
 
-  useEffect(() => {
-    setBalanceMicrousd(null)
-    setLastUpdatedAt(null)
-    setBalanceError(null)
-  }, [account?.address, canUseApi])
+    return () => {
+      cancelled = true
+      unsubscribe()
+    }
+  }, [account, apiBaseUrl, canUseApi])
 
   const balanceDisplay = loadingBalance
     ? 'Loading...'

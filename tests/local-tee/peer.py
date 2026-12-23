@@ -36,10 +36,6 @@ def forbid_outbound(event, _args):
 
 
 sys.addaudithook(forbid_outbound)
-application = catalog_probe
-if mode == "application":
-    from wsgi import app as application
-
 ctx = ssl_context(None, context_factory)
 with socket.socket(fileno=3) as wire:
     wire.settimeout(30)
@@ -48,6 +44,9 @@ with socket.socket(fileno=3) as wire:
     except ssl.SSLError:
         # The Node assertion checks the specific verification error for negative cases.
         sys.exit(0)
+    application = catalog_probe
+    if mode == "application":
+        from wsgi import app as application
     with peer, WSGIServer(("localhost", 443), QuietHandler, bind_and_activate=False) as server:
         server.server_name, server.server_port = "localhost", 443
         server.setup_environ()

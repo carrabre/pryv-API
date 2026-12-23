@@ -1,6 +1,6 @@
 'use client'
 
-import {useCallback, useEffect, useMemo, useState} from 'react'
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react'
 import {useActiveAccount} from 'thirdweb/react'
 import {PageHeader} from '@/components/platform/page-header'
 import {toast} from '@/components/toast-store'
@@ -12,6 +12,7 @@ import {
   startCreditsCheckout,
   startCreditsCheckoutWithPack,
 } from '@/lib/platform/client'
+import {publishCreditsBalance} from '@/lib/platform/credits-sync'
 import type {CreditPack, LedgerEntry} from '@/lib/platform/types'
 
 const currencyFormatter = new Intl.NumberFormat('en-US', {style: 'currency', currency: 'USD'})
@@ -47,41 +48,67 @@ function BillingContent() {
   const [loadingLedger, setLoadingLedger] = useState(false)
   const [amountInput, setAmountInput] = useState('25')
   const [checkoutLoading, setCheckoutLoading] = useState(false)
+  const activeAddressRef = useRef<string | undefined>(account?.address)
+  const balanceSeqRef = useRef(0)
+  const ledgerSeqRef = useRef(0)
 
   const canUseApi = Boolean(apiBaseUrl)
   const yearMonth = useMemo(() => new Date().toISOString().slice(0, 7), [])
 
   const refreshBalance = useCallback(async () => {
     if (!account || !canUseApi) return
+    const targetAddress = account.address
+    const seq = ++balanceSeqRef.current
     setLoadingBalance(true)
     try {
       const result = await getCreditsBalance(apiBaseUrl, account)
+      if (balanceSeqRef.current !== seq || activeAddressRef.current !== targetAddress) return
       setBalanceMicrousd(result.balanceMicrousd)
+      publishCreditsBalance(targetAddress, result.balanceMicrousd)
     } catch (err) {
+      if (balanceSeqRef.current !== seq || activeAddressRef.current !== targetAddress) return
       const message = err instanceof Error ? err.message : 'Failed to load balance.'
       toast({type: 'error', description: message})
     } finally {
-      setLoadingBalance(false)
+      if (balanceSeqRef.current === seq && activeAddressRef.current === targetAddress) {
+        setLoadingBalance(false)
+      }
     }
   }, [account, apiBaseUrl, canUseApi])
 
   const refreshLedger = useCallback(async () => {
     if (!account || !canUseApi) return
+    const targetAddress = account.address
+    const seq = ++ledgerSeqRef.current
     setLoadingLedger(true)
     try {
       const result = await getLedger(apiBaseUrl, account, yearMonth)
+      if (ledgerSeqRef.current !== seq || activeAddressRef.current !== targetAddress) return
       setLedgerEntries(result.entries ?? [])
     } catch (err) {
+      if (ledgerSeqRef.current !== seq || activeAddressRef.current !== targetAddress) return
       const message = err instanceof Error ? err.message : 'Failed to load ledger.'
       toast({type: 'error', description: message})
     } finally {
-      setLoadingLedger(false)
+      if (ledgerSeqRef.current === seq && activeAddressRef.current === targetAddress) {
+        setLoadingLedger(false)
+      }
     }
   }, [account, apiBaseUrl, canUseApi, yearMonth])
 
   const refreshAll = useCallback(async () => {
     await Promise.all([refreshBalance(), refreshLedger()])
   }, [refreshBalance, refreshLedger])
+
+  useEffect(() => {
+    activeAddressRef.current = account?.address
+    balanceSeqRef.current += 1
+    ledgerSeqRef.current += 1
+    setBalanceMicrousd(null)
+    setLedgerEntries([])
+    setLoadingBalance(false)
+    setLoadingLedger(false)
+  }, [account?.address, canUseApi])
 
   useEffect(() => {
     if (!account || !canUseApi) return
@@ -108,11 +135,6 @@ function BillingContent() {
       active = false
     }
   }, [apiBaseUrl, canUseApi])
-
-  useEffect(() => {
-    setBalanceMicrousd(null)
-    setLedgerEntries([])
-  }, [account?.address, canUseApi])
 
   const handleCheckout = useCallback(async () => {
     if (!account) {

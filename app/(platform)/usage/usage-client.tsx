@@ -1,11 +1,12 @@
 'use client'
 
-import {useCallback, useEffect, useMemo, useState} from 'react'
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react'
 import {useActiveAccount} from 'thirdweb/react'
 import {PageHeader} from '@/components/platform/page-header'
 import {toast} from '@/components/toast-store'
 import {getApiBaseUrl} from '@/lib/platform/api-client'
 import {getCreditsBalance, getLedger, listApiKeys} from '@/lib/platform/client'
+import {publishCreditsBalance} from '@/lib/platform/credits-sync'
 import type {ApiKeySummary, LedgerEntry} from '@/lib/platform/types'
 
 const currencyFormatter = new Intl.NumberFormat('en-US', {style: 'currency', currency: 'USD'})
@@ -28,6 +29,8 @@ function UsageContent() {
   const [keys, setKeys] = useState<ApiKeySummary[]>([])
   const [balanceMicrousd, setBalanceMicrousd] = useState<number | null>(null)
   const [loading, setLoading] = useState(false)
+  const activeAddressRef = useRef<string | undefined>(account?.address)
+  const fetchSeqRef = useRef(0)
 
   const canUseApi = Boolean(apiBaseUrl)
   const yearMonth = useMemo(() => new Date().toISOString().slice(0, 7), [])
@@ -41,6 +44,8 @@ function UsageContent() {
 
   const refreshAll = useCallback(async () => {
     if (!account || !canUseApi) return
+    const targetAddress = account.address
+    const seq = ++fetchSeqRef.current
     setLoading(true)
     try {
       const [balance, keyList, ...ledgers] = await Promise.all([
@@ -48,27 +53,35 @@ function UsageContent() {
         listApiKeys(apiBaseUrl, account),
         ...ledgerMonths.map((month) => getLedger(apiBaseUrl, account, month)),
       ])
+      if (fetchSeqRef.current !== seq || activeAddressRef.current !== targetAddress) return
       setBalanceMicrousd(balance.balanceMicrousd)
+      publishCreditsBalance(targetAddress, balance.balanceMicrousd)
       setLedgerEntries(ledgers.flatMap((ledger) => ledger.entries ?? []))
       setKeys(keyList.keys ?? [])
     } catch (err) {
+      if (fetchSeqRef.current !== seq || activeAddressRef.current !== targetAddress) return
       const message = err instanceof Error ? err.message : 'Failed to load usage data.'
       toast({type: 'error', description: message})
     } finally {
-      setLoading(false)
+      if (fetchSeqRef.current === seq && activeAddressRef.current === targetAddress) {
+        setLoading(false)
+      }
     }
   }, [account, apiBaseUrl, canUseApi, ledgerMonths])
+
+  useEffect(() => {
+    activeAddressRef.current = account?.address
+    fetchSeqRef.current += 1
+    setBalanceMicrousd(null)
+    setLedgerEntries([])
+    setKeys([])
+    setLoading(false)
+  }, [account?.address, canUseApi])
 
   useEffect(() => {
     if (!account || !canUseApi) return
     refreshAll()
   }, [account, canUseApi, refreshAll])
-
-  useEffect(() => {
-    setBalanceMicrousd(null)
-    setLedgerEntries([])
-    setKeys([])
-  }, [account?.address, canUseApi])
 
   const keyNameById = useMemo(() => {
     const map = new Map<string, string>()

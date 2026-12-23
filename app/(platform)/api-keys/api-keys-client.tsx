@@ -1,6 +1,6 @@
 'use client'
 
-import {useCallback, useEffect, useMemo, useState} from 'react'
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react'
 import {useActiveAccount} from 'thirdweb/react'
 import {PageHeader} from '@/components/platform/page-header'
 import {toast} from '@/components/toast-store'
@@ -74,35 +74,48 @@ function ApiKeysContent() {
     rotatedFrom?: {keyId: string; name: string}
   } | null>(null)
   const [acknowledged, setAcknowledged] = useState(false)
+  const activeAddressRef = useRef<string | undefined>(account?.address)
+  const fetchSeqRef = useRef(0)
 
   const canUseApi = Boolean(apiBaseUrl)
   const rotatedFrom = newKey?.rotatedFrom
 
   const fetchKeys = useCallback(async () => {
     if (!account || !canUseApi) return
+    const targetAddress = account.address
+    const seq = ++fetchSeqRef.current
     setLoading(true)
     setError(null)
     try {
       const result = await listApiKeys(apiBaseUrl, account)
+      if (fetchSeqRef.current !== seq || activeAddressRef.current !== targetAddress) return
       setKeys(result.keys ?? [])
     } catch (err) {
+      if (fetchSeqRef.current !== seq || activeAddressRef.current !== targetAddress) return
       const message = err instanceof Error ? err.message : 'Failed to load keys.'
       setError(message)
       toast({type: 'error', description: message})
     } finally {
-      setLoading(false)
+      if (fetchSeqRef.current === seq && activeAddressRef.current === targetAddress) {
+        setLoading(false)
+      }
     }
   }, [account, apiBaseUrl, canUseApi])
+
+  useEffect(() => {
+    activeAddressRef.current = account?.address
+    fetchSeqRef.current += 1
+    setKeys([])
+    setError(null)
+    setNewKey(null)
+    setAcknowledged(false)
+    setLoading(false)
+  }, [account?.address, canUseApi])
 
   useEffect(() => {
     if (!account || !canUseApi) return
     fetchKeys()
   }, [account, canUseApi, fetchKeys])
-
-  useEffect(() => {
-    setKeys([])
-    setError(null)
-  }, [account?.address, canUseApi])
 
   const sortedKeys = useMemo(() => {
     return [...keys].sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0))
@@ -143,6 +156,7 @@ function ApiKeysContent() {
       return
     }
 
+    const targetAddress = account.address
     setCreating(true)
     try {
       const created = await createApiKey(apiBaseUrl, account, {
@@ -151,6 +165,7 @@ function ApiKeysContent() {
         rate_limit_tpm: tpm,
         daily_spend_limit_usd: dailyLimit,
       })
+      if (activeAddressRef.current !== targetAddress) return
       setNewKey({apiKey: created.api_key, keyId: created.key_id, createdAt: created.created_at})
       setAcknowledged(false)
       setFormName('')
@@ -235,6 +250,7 @@ function ApiKeysContent() {
       )
       if (!ok) return
 
+      const targetAddress = account.address
       setBusyKeyId(key.key_id)
       try {
         const created = await createApiKey(apiBaseUrl, account, {
@@ -243,6 +259,7 @@ function ApiKeysContent() {
           rate_limit_tpm: key.rate_limit_tpm ?? undefined,
           daily_spend_limit_usd: key.daily_spend_limit_usd ?? undefined,
         })
+        if (activeAddressRef.current !== targetAddress) return
         setNewKey({
           apiKey: created.api_key,
           keyId: created.key_id,
