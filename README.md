@@ -4,6 +4,9 @@ Pryv API Platform is a Next.js dashboard and documentation site for configurable
 It provides wallet authentication, API-key management, usage and billing views, an API playground,
 and documentation for bearer-key, MPP, and MCP surfaces.
 
+> [!TIP]
+> **Don’t want to self-host or manage enclaves?** Reserve [Hosted Pryv — Founding Access ($20 one-time)](https://www.pryv.ai/hosted) or [Enterprise Hosted ($500 one-time, dedicated instance & guided onboarding)](https://www.pryv.ai/enterprise). Both are one-time refundable Stripe pre-orders (no subscription; 100% refundable anytime before launch).
+
 This repository contains the web client and a small Expo launcher. It intentionally excludes the
 API/TEE backend, production configuration, customer data, provider credentials, internal
 operational documentation, and hosted-service infrastructure. Authenticated product flows require
